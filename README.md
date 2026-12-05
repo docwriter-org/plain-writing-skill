@@ -2,7 +2,8 @@
 
 From [DocWriter](https://docwriter.org), a human-first editor designed for
 writing with AI agents, by the
-[Full Stack Data Lab](https://fsdatalab.github.io/).
+[Full Stack Data Lab](https://fsdatalab.github.io/) and the
+[WInE Lab](https://www.cs.cmu.edu/~sherryw/group.html) at CMU.
 
 This skill makes an AI agent write in a plain style. The full rules are in
 `skills/plain-writing/SKILL.md`.
@@ -70,5 +71,7 @@ repo and see `evals/README.md`.
 
 ## Credits
 
-Shreya Shankar and the [Full Stack Data Lab](https://fsdatalab.github.io/)
-created the plain writing skill.
+Shreya Shankar created the plain writing skill as part of
+[DocWriter](https://docwriter.org), a project of the
+[Full Stack Data Lab](https://fsdatalab.github.io/) and the
+[WInE Lab](https://www.cs.cmu.edu/~sherryw/group.html) at CMU.
