@@ -9,6 +9,9 @@ description: >-
   the user invokes /plain-writing deslopify or asks to deslopify an agent
   response. Do not apply to code, only to the words around it.
 license: MIT
+metadata:
+  author: Full Stack Data Lab and WInE Lab at CMU
+  homepage: https://docwriter.org
 ---
 
 # Plain writing

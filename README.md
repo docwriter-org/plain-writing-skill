@@ -1,5 +1,10 @@
 # Plain writing skill
 
+From [DocWriter](https://docwriter.org), a human-first editor designed for
+writing with AI agents, by the
+[Full Stack Data Lab](https://fsdatalab.github.io/) and the
+[WInE Lab](https://www.cs.cmu.edu/~sherryw/group.html) at CMU.
+
 This skill makes an AI agent write in a plain style. The full rules are in
 `skills/plain-writing/SKILL.md`.
 
@@ -63,3 +68,9 @@ the previous response.
 
 A skill install does not need the evals. If you want to run them, clone the
 repo and see `evals/README.md`.
+
+## Credits
+
+The [Full Stack Data Lab](https://fsdatalab.github.io/) and the
+[WInE Lab](https://www.cs.cmu.edu/~sherryw/group.html) at CMU created the plain
+writing skill as part of [DocWriter](https://docwriter.org).
