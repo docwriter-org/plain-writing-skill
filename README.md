@@ -71,7 +71,6 @@ repo and see `evals/README.md`.
 
 ## Credits
 
-Shreya Shankar created the plain writing skill as part of
-[DocWriter](https://docwriter.org), a project of the
-[Full Stack Data Lab](https://fsdatalab.github.io/) and the
-[WInE Lab](https://www.cs.cmu.edu/~sherryw/group.html) at CMU.
+The [Full Stack Data Lab](https://fsdatalab.github.io/) and the
+[WInE Lab](https://www.cs.cmu.edu/~sherryw/group.html) at CMU created the plain
+writing skill as part of [DocWriter](https://docwriter.org).

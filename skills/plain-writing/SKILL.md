@@ -10,7 +10,7 @@ description: >-
   response. Do not apply to code, only to the words around it.
 license: MIT
 metadata:
-  author: Shreya Shankar, Full Stack Data Lab, WInE Lab at CMU
+  author: Full Stack Data Lab and WInE Lab at CMU
   homepage: https://docwriter.org
 ---
 
