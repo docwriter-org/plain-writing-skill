@@ -47,23 +47,6 @@ curl -fsSL https://raw.githubusercontent.com/docwriter-org/plain-writing-skill/m
 Then ask the agent to write or revise some text. It applies the rules on its
 own.
 
-## Deslopify an agent response
-
-Use the command below when an agent response assumes too much context, uses
-unexplained technical terms, or does not make the main point clear.
-
-```
-/plain-writing deslopify
-```
-
-The skill rewrites the agent's previous response in a clear structure for a
-sharp CEO or technical reader who has no project context and needs to understand
-all relevant details. The rewrite follows the plain-writing guidelines in the
-skill.
-
-You can also put text after the command when you want to rewrite text other than
-the previous response.
-
 ## Evals
 
 A skill install does not need the evals. If you want to run them, clone the

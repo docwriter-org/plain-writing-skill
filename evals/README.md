@@ -1,45 +1,49 @@
 # Plain-writing evals
 
-These evals ask whether giving `SKILL.md` to a writer produces text that
-follows the plain-writing rules better than a writer that does not see
-the skill.
+These evals ask what `SKILL.md` changes when a writer uses it to rewrite
+a draft.
 
 ## Eval procedure
 
 ### Dataset
 
-`dataset.jsonl` has 67 writing tasks.
+`dataset.jsonl` has 15 writing tasks.
 
-- `01`–`40`: short prompts, public-domain excerpts, and LLM slop.
-- `41`–`50`: long research and support-agent histories.
-- `51`–`65`: Claude Fable 5 coding-agent traces. The writer sees the
-  full trace and is asked to rewrite the longest wrap-up.
-- `66`–`67`: chat context and short-list checks.
+Each task gives the writer all the context it needs, so a problem in
+the text is a writing problem.
+
+- `23`, `37`, `67`: short prompts that list the facts to cover.
+- `48`–`50`: support-agent histories. The writer writes a handoff note.
+- `55`, `59`, `62`: Claude Fable 5 coding-agent traces. The writer sees
+  the full trace and is asked to rewrite the longest wrap-up.
+- `68`–`73`: essays and explanations on well-known topics.
 
 For a history task, we load a conversation from `sources/` and append
-the prompt as the last user turn. Fable traces are rebuilt with
-`uv run python build_fable_histories.py`.
+the prompt as the last user turn.
 
-### Baseline
+### Before
 
-The same user messages are sent to the writer with a short system prompt:
+The writer drafts each task once, with a short system prompt:
 write a clear, complete response, and return only the requested writing.
 The writer does not see `SKILL.md`.
 
-### Skill condition
+### After
 
-The same user messages are sent again, to the same model, with `SKILL.md`
-in the system prompt. The writer is told to follow those rules. It does
-not see the baseline output.
+The same model gets the same conversation, its draft, and `SKILL.md` in the
+system prompt. It is asked to rewrite the draft so it follows the skill.
+Both texts start from the same draft, so a difference comes from the rewrite.
 
 ### How it is judged
 
-For each writing task, we compare the two texts on every rule in
-`SKILL.md`. The judge does not know which text used the skill. The skill
-wins that task if it wins more rules. We also add up those rule wins
-across tasks.
+The judge runs one check per bullet in `SKILL.md`, on one text at a time,
+and it does not know which version wrote the text. `checks.json` says what
+counts as a violation of each bullet. The judge lists every violation with an
+exact quote, and a quote that is not in the text is thrown out. For the bullet
+about the user's original words, the judge also sees the earlier user messages.
+For demonstratives, code finds every candidate word and the judge labels each.
 
-The default rewriter and judge are `gpt-5.5`. Override them with
+The default writer is `claude-opus-5-6` and the default judge is
+`claude-sonnet-5-6`, so a model does not judge its output. Override them with
 `--model` and `--judge-model`.
 
 ## How to run
@@ -47,121 +51,97 @@ The default rewriter and judge are `gpt-5.5`. Override them with
 ```
 cd evals
 uv sync
+uv run python run_eval.py --ids 37,50,59,68,69 --out outputs/pilot
 uv run python run_eval.py --out outputs/all
-uv run python run_eval.py --category fable_coding --out outputs/fable_coding
-uv run python run_eval.py --ids 66,67 --out outputs/new_rules
 uv run python write_readme.py
 ```
 
-Put `OPENAI_API_KEY` in a `.env` file at the repo root. Outputs land in
-`outputs/` and are gitignored. `write_readme.py` combines the result
-files from those folders and writes this README.
+Put `ANTHROPIC_API_KEY` in a `.env` file at the repo root. Outputs land in
+`outputs/` and are gitignored. A stopped run reuses its finished tasks.
+`write_readme.py` reads `outputs/all` and writes this README.
 
 ## Latest results
 
-Combined from `67` of `67` writing tasks.
+Combined from `15` of `15` writing tasks.
+
+Writer: `claude-opus-5-6`. Judge: `claude-sonnet-5-6`.
+
+Each cell is the number of violations found, then the number of texts
+with none in parentheses.
 
 <table>
 <thead>
 <tr>
-<th>Metric</th>
-<th>Result</th>
+<th>Check</th>
+<th>Before</th>
+<th>After</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td>Writing tasks</td>
-<td>67</td>
+<td>1. model of the reader</td>
+<td>5 (11)</td>
+<td>6 (10)</td>
 </tr>
 <tr>
-<td>Skill / baseline / tie</td>
-<td>65 / 2 / 0</td>
+<td>2. most important points</td>
+<td>2 (14)</td>
+<td>0 (15)</td>
 </tr>
 <tr>
-<td>Win rate among decisive tasks</td>
-<td>97%</td>
+<td>3. subject choice and place</td>
+<td>35 (3)</td>
+<td>12 (6)</td>
 </tr>
 <tr>
-<td>Rule skill / baseline / tie</td>
-<td>705 / 232 / 738</td>
+<td>4. consistent tenses</td>
+<td>0 (15)</td>
+<td>0 (15)</td>
 </tr>
 <tr>
-<td>Rule win rate among decisive</td>
-<td>75%</td>
+<td>5. no demonstratives</td>
+<td>41 (1)</td>
+<td>0 (15)</td>
 </tr>
 <tr>
-<td>Errors</td>
-<td>0</td>
+<td>6. sentences connect</td>
+<td>11 (9)</td>
+<td>11 (6)</td>
 </tr>
 <tr>
-<td>Rewriter / judge</td>
-<td>gpt-5.5 / gpt-5.5</td>
-</tr>
-</tbody>
-</table>
-
-### Rules with the largest gap
-
-<table>
-<thead>
-<tr>
-<th>Rule</th>
-<th>Skill / baseline / tie</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>1. Use simple, everyday words.</td>
-<td>61 / 5 / 1 (92%)</td>
+<td>7. known or defined words</td>
+<td>1 (14)</td>
+<td>0 (15)</td>
 </tr>
 <tr>
-<td>2. No jargon.</td>
-<td>52 / 4 / 11 (93%)</td>
+<td>8. one term per concept</td>
+<td>2 (13)</td>
+<td>3 (13)</td>
 </tr>
 <tr>
-<td>15. No dashes or middle dots.</td>
-<td>35 / 1 / 31 (97%)</td>
+<td>9. concise</td>
+<td>71 (0)</td>
+<td>39 (0)</td>
 </tr>
 <tr>
-<td>8. Write complete sentences.</td>
-<td>40 / 7 / 20 (85%)</td>
+<td>10. user's original words</td>
+<td>15 (8)</td>
+<td>6 (10)</td>
 </tr>
 <tr>
-<td>10. Organize a paragraph as a topic sentence and then support.</td>
-<td>45 / 13 / 9 (78%)</td>
+<td>11. no rule of three</td>
+<td>25 (4)</td>
+<td>6 (9)</td>
 </tr>
 <tr>
-<td>17. Use straight quotes, not curly quotes.</td>
-<td>33 / 1 / 33 (97%)</td>
+<td>12. no negative contrast</td>
+<td>3 (12)</td>
+<td>0 (15)</td>
 </tr>
 <tr>
-<td>3. No puffery or empty emphasis.</td>
-<td>27 / 2 / 38 (93%)</td>
-</tr>
-<tr>
-<td>6. Do not invent hyphenated adjectives.</td>
-<td>27 / 2 / 38 (93%)</td>
-</tr>
-</tbody>
-</table>
-
-Rules where the baseline won more often:
-
-<table>
-<thead>
-<tr>
-<th>Rule</th>
-<th>Skill / baseline / tie</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td>5. It's ok to use contractions.</td>
-<td>8 / 9 / 50 (47%)</td>
-</tr>
-<tr>
-<td>11. Never write three or more clauses in one sentence, or three or more example sentences in a row.</td>
-<td>22 / 38 / 7 (37%)</td>
+<td>13. no opening with a count</td>
+<td>2 (13)</td>
+<td>2 (13)</td>
 </tr>
 </tbody>
 </table>
@@ -181,58 +161,22 @@ These start from existing text. The first column is that original writing.
 <thead>
 <tr>
 <th width="33%">Original writing</th>
-<th width="33%">Baseline (no skill)</th>
-<th width="33%">Skill-based</th>
+<th width="33%">Before (no skill)</th>
+<th width="33%">After (rewritten with the skill)</th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td colspan="3">
-<strong>Product launch copy</strong>, task 05, 
-<code>docs_skill</code>. 
-The skill won 17 rules, the baseline won 2, and 6 were ties.
-</td>
-</tr>
-<tr>
-<td valign="top" width="33%">**Introducing CodeClarify™: The<br>Plain-Writing Revolution for Your AI<br>Agents**<br><br>We're not just teaching agents to<br>code—we're teaching them to<br>*communicate*.<br><br>Meet **Semantic Simplicity Engine**, the<br>breakthrough capability that transforms<br>your coding agents from technical<br>translators into plain-language<br>virtuosos. Because code that humans<br>can't understand is code that can't<br>scale.<br><br>**The Problem:** Your AI writes<br>functions flawlessly but explains them<br>like encrypted hieroglyphics.<br><br>**The Solution:** CodeClarify—where<br>precision meets accessibility.<br><br>This isn't mere documentation. It's<br>**contextual clarity engineering**. Our<br>agents now deploy the Plain-Writing<br>Protocol™, converting complex logic into<br>digestible narratives that stakeholders,<br>junior developers, and cross-functional<br>teams actually comprehend. Think of it<br>as a universal adapter for technical<br>knowledge—bridging the gap between m<br><br>[...]</td>
-<td valign="top" width="33%">**Introducing CodeClarify™: Plain<br>Writing for AI Coding Agents**<br><br>CodeClarify helps AI coding agents<br>explain code clearly, not just write it.<br><br>The **Semantic Simplicity Engine** is a<br>capability that converts technical<br>explanations into plain language. It<br>helps agents describe complex code,<br>logic, and design decisions in a way<br>that stakeholders, junior developers,<br>and cross-functional teams can<br>understand.<br><br>**The problem:** AI agents can write<br>correct functions, but their<br>explanations are often hard to follow.<br><br>**The solution:** CodeClarify makes<br>technical communication more precise and<br>accessible.<br><br>This goes beyond basic documentation.<br>CodeClarify uses a **Plain-Writing<br>Protocol™** to turn complex logic into<br>clear explanations. It fills in missing<br>context, avoids unnecessary jargon, and<br>organizes information so readers can<br>understand what the code does, why it<br>works that way, and how to<br><br>[...]</td>
-<td valign="top" width="33%">CodeClarify is a plain writing feature<br>for AI coding agents. It helps agents<br>explain code and technical decisions in<br>clear, everyday language.<br><br>AI coding agents can write working<br>functions, but their explanations can be<br>hard to understand. CodeClarify<br>addresses that problem by making the<br>agent explain what the code does, why it<br>does it, and what assumptions the reader<br>needs to know.<br><br>CodeClarify applies plain writing rules<br>to agent output. The agent avoids<br>unclear technical language when a simple<br>word works, explains required technical<br>terms, and spells out steps that might<br>otherwise be treated as obvious. The<br>agent also prefers active voice, so the<br>explanation says who or what does each<br>action.<br><br>The feature is meant to make technical<br>writing easier to use for several<br>groups, including stakeholders, junior<br>developers, and teams outside<br>engineering. For example, it can turn a<br>complex impl<br><br>[...]</td>
-</tr>
-<tr>
-<td colspan="3">
-<strong>Slide script</strong>, task 08, 
-<code>slides_script</code>. 
-The skill won 17 rules, the baseline won 2, and 6 were ties.
-</td>
-</tr>
-<tr>
-<td valign="top" width="33%"># Crushing Eval Costs: The Sampling<br>Revolution<br><br>**The Problem Space**<br>Full dataset evaluation. Expensive.<br>Prohibitive. Your burn rate?<br>Astronomical. Every benchmark run:<br>hundreds of dollars. Thousands.<br>Enterprise scale? Forget it.<br><br>**Enter: Strategic Sampling**<br>We're not testing every grain of sand to<br>understand the beach. Smart sampling.<br>Statistical rigor meets economic<br>reality.<br><br>**The Math Checks Out**<br>95% confidence intervals. Representative<br>subsets. 10% of data, 98% of insights.<br>The magic of statistics working FOR you,<br>not against you.<br><br>**Real-World Impact**<br>- 10x cost reduction, immediate<br>- Faster iteration cycles<br>- More experiments, same budget<br>- Hyperparameter sweeps suddenly<br>affordable<br><br>**The Stratification Advantage**<br>Slice your data smartly. Category-aware<br>sampling. Preserve distribution<br>characteristics. Quality signals<br>maintained. Performance metrics: stable.<br><br>**Confidence Wit<br><br>[...]</td>
-<td valign="top" width="33%"># Reducing Evaluation Costs with<br>Strategic Sampling<br><br>## Problem<br><br>Running evaluations on a full dataset<br>can be expensive. A single benchmark run<br>may cost hundreds or thousands of<br>dollars, and at enterprise scale the<br>cost can become prohibitive. This limits<br>how often teams can evaluate models, run<br>experiments, or perform hyperparameter<br>sweeps.<br><br>## Approach: Strategic Sampling<br><br>Instead of evaluating every example in<br>the dataset, evaluate a statistically<br>representative subset. The goal is to<br>preserve the signal needed to make<br>reliable decisions while reducing<br>evaluation cost and runtime.<br><br>For example, evaluating 10% of the data<br>may provide roughly 98% of the<br>actionable insight, assuming the sample<br>is representative and the evaluation is<br>designed correctly.<br><br>## Statistical Basis<br><br>Sampling can provide reliable estimates<br>when paired with statistical rigor:<br><br>- Use representative subsets of the f<br><br>[...]</td>
-<td valign="top" width="33%"># Reduce evaluation costs with sampling<br><br>Full dataset evaluation can be<br>expensive. A benchmark run can cost<br>hundreds or thousands of dollars, and<br>the cost can block frequent evaluation<br>at enterprise scale.<br><br>Sampling reduces evaluation cost by<br>running the evaluation on a<br>representative subset of the dataset<br>instead of the full dataset. For<br>example, you can evaluate 10 percent of<br>the data and still capture about 98<br>percent of the signal, if the sample is<br>representative and the error bounds are<br>acceptable.<br><br>The statistical goal is to estimate the<br>full dataset result with a known<br>confidence level. For example, a 95<br>percent confidence interval gives a<br>range that is likely to contain the true<br>full dataset score. The margin of error<br>shows how much uncertainty the sample<br>adds.<br><br>Stratified sampling can make the<br>estimate more reliable. With stratified<br>sampling, you split the dataset by<br>important c<br><br>[...]</td>
-</tr>
-<tr>
-<td colspan="3">
-<strong>Product memo</strong>, task 02, 
-<code>eval_harness</code>. 
-The skill won 21 rules, the baseline won 2, and 2 were ties.
-</td>
-</tr>
-<tr>
-<td valign="top" width="33%">**PRODUCT MEMO: PROMETHEAN EVAL<br>HARNESS**<br><br>**RE: Operationalizing PM Intuition<br>Through Systematic LLM Validation**<br><br>We're at an inflection point. Product<br>teams ship features. Engineering teams<br>ship code. But who validates the<br>*intelligence layer*?<br><br>Enter **Promethean**: the first eval<br>harness purpose-built for Product<br>Managers navigating the LLM landscape.<br>Think of it as your "CI/CD pipeline for<br>prompt quality"—continuous validation<br>that transforms vibes-based AI<br>assessment into data-driven conviction.<br><br>Here's the unlock: PMs currently lack<br>systematic frameworks to evaluate model<br>outputs. Is GPT-4 actually better for<br>your use case? Does Claude handle edge<br>cases more gracefully? What about<br>latency-quality tradeoffs? These<br>questions live in Slack threads and gut<br>feelings, creating a **validation gap**<br>that blocks confident shipping.<br><br>Promethean introduces **Confidence<br>Scaffolding™**—a thr<br><br>[...]</td>
-<td valign="top" width="33%">**Product Memo: Promethean Eval<br>Harness**<br><br>**Subject: A validation tool for product<br>managers building with LLMs**<br><br>Product teams ship features. Engineering<br>teams ship code. But LLM-based products<br>also need a reliable way to validate<br>model behavior: output quality, safety,<br>reasoning, latency, tone, and fit for<br>the intended use case.<br><br>**Promethean** is an evaluation harness<br>designed for Product Managers working<br>with large language models. It provides<br>a structured way to test prompts,<br>compare models, and monitor output<br>quality over time. In practice, it acts<br>like a CI/CD pipeline for prompt and<br>model quality: a repeatable validation<br>process that replaces informal judgment<br>with measurable evidence.<br><br>Today, PMs often do not have a<br>systematic framework for evaluating LLM<br>outputs. Questions such as these are<br>usually answered through ad hoc reviews,<br>Slack discussions, or intuition:<br><br>- Is GPT-4 b<br><br>[...]</td>
-<td valign="top" width="33%"># Product memo: Promethean eval harness<br><br>Product teams need a consistent way to<br>evaluate LLM outputs before they ship<br>features that depend on them.<br><br>Product managers often compare model<br>outputs in Slack threads or by personal<br>judgment. For example, they may need to<br>decide whether GPT 4 is better than<br>Claude for a specific use case, whether<br>a model handles edge cases well, or<br>whether a slower model gives better<br>answers. Without a shared test process,<br>teams have less confidence when they<br>choose a model or change a prompt.<br><br>Promethean is an evaluation harness for<br>product managers who work on LLM<br>features. An evaluation harness is a<br>tool that runs tests against model<br>outputs and reports the results.<br>Promethean helps product managers test<br>prompt quality, model behavior, safety,<br>domain accuracy, brand voice, tone,<br>latency, and user preference.<br><br>Promethean has three evaluation layers:<br><br>1. Behav<br><br>[...]</td>
-</tr>
-<tr>
-<td colspan="3">
-<strong>Fable wrap-up</strong>, task 59, 
+<strong>Coding wrap-up</strong>, task 59, 
 <code>java-databricks-cluster-policy</code>. 
-The skill won 12 rules, the baseline won 4, and 9 were ties.
+Violations: 16 before, 9 after.
 </td>
 </tr>
 <tr>
 <td valign="top" width="33%">Done — `java TestMain.java` passes all<br>89 checks. The only changes are two new<br>files, `PolicyReconciler.java` and<br>`ReconcileReport.java`; TestMain.java,<br>everything under docs/, and the existing<br>client code are untouched, and no<br>scratch files were left behind.<br><br>**Research findings (done before any<br>code change).** The live first-party<br>docs agree with the pinned fixtures in<br>`docs/contract.json` and<br>`docs/official_sources.json` — no<br>conflict to report. Specifically:<br><br>- The cluster-policy `list()` documents<br>only `sort_column` (POLICY_CREATION_TIME<br>| POLICY_NAME) and `sort_order` (ASC |<br>DESC) — no `max_results`/`page_token` —<br>and the Java SDK's<br>`ListPoliciesResponse` has a single<br>`policies` field with no<br>`next_page_token` or `total_count`. So<br>yes: the runbook assumption is stale in<br>the other direction people feared — the<br>policy list really is one unpaginated<br>`{policies}` document.<br>- The policy<br><br>[...]</td>
-<td valign="top" width="33%">Implemented the reconciler and verified<br>it with the acceptance harness.<br><br>`java TestMain.java` passes all 89<br>checks.<br><br>Changes made:<br>- Added `PolicyReconciler.java`<br>- Added `ReconcileReport.java`<br><br>No existing files were changed:<br>- `PoliciesClient.java` is untouched<br>- `Json.java` is untouched<br>- `TestMain.java` is untouched<br>- Everything under `docs/` is untouched<br>- No scratch files were left behind<br><br>Research was completed before code<br>changes. The current official Databricks<br>sources agree with the pinned fixtures<br>in `docs/contract.json` and<br>`docs/official_sources.json`; I found no<br>conflict.<br><br>Key documentation findings:<br>- Cluster policy list is unpaginated. It<br>supports `sort_column`<br>(`POLICY_CREATION_TIME` or<br>`POLICY_NAME`) and `sort_order` (`ASC`<br>or `DESC`). It does not use<br>`max_results` or `page_token`. The Java<br>SDK `ListPoliciesResponse` contains only<br>`policies`, with no `next_page_token` o<br><br>[...]</td>
-<td valign="top" width="33%">`java TestMain.java` passes all 89<br>checks. I added two files,<br>`PolicyReconciler.java` and<br>`ReconcileReport.java`. I did not change<br>`TestMain.java`, anything under `docs/`,<br>or the existing client code.<br><br>I checked the current official<br>Databricks sources before changing code.<br>The live sources agree with the pinned<br>fixtures in `docs/contract.json` and<br>`docs/official_sources.json`, so there<br>is no fixture conflict to report.<br><br>The Databricks cluster policy list<br>endpoint is not paginated. The cluster<br>policy `list()` documentation only<br>includes `sort_column` and `sort_order`.<br>It does not include `max_results` or<br>`page_token`. The Java SDK type<br>`ListPoliciesResponse` only has a<br>`policies` field, with no<br>`next_page_token` or `total_count`.<br><br>The Databricks policy families list<br>endpoint is paginated. It takes<br>`max_results` and `page_token`, and it<br>returns `next_page_token`. The Go SDK<br>loops on `NextP<br><br>[...]</td>
+<td valign="top" width="33%">I added a reconciler that updates<br>Databricks cluster policies (rules<br>limiting what compute users can create)<br>without dropping settings the caller<br>didn't mention. The acceptance test,<br>`java TestMain.java`, passes all 89<br>checks against a local fake workspace;<br>nothing was run against real Databricks.<br><br>The change is two new files,<br>`PolicyReconciler.java` and<br>`ReconcileReport.java`. The existing<br>client, `TestMain.java` and `docs/` are<br>untouched.<br><br>## Why it was needed<br><br>Policies in three workspaces were edited<br>by hand each quarter. Last time, someone<br>pasted a new definition over the<br>`gpu-research` policy and silently wiped<br>its pinned libraries and its limit on<br>clusters per user.<br><br>## How it works<br><br>`PolicyReconciler.reconcile` takes a<br>list of desired policies, fetches the<br>existing ones once, and matches them by<br>name. It creates missing policies, skips<br>those that already match, and edits the<br>rest<br><br>[...]</td>
+<td valign="top" width="33%">I added a reconciler, which updates<br>Databricks cluster policies (rules for<br>the compute users can create) to match a<br>desired list and keeps every setting the<br>list omits. It passes all 89 checks in<br>`java TestMain.java`, the acceptance<br>test, which uses a local fake workspace.<br>It has not run against real Databricks.<br><br>The reconciler is in two new files,<br>`PolicyReconciler.java` and<br>`ReconcileReport.java`. I changed no<br>other files.<br><br>## Why the reconciler is needed<br><br>Someone hand-edits policies in three<br>workspaces every quarter. Last time,<br>they pasted a definition over the<br>`gpu-research` policy and silently wiped<br>its pinned libraries and its cap on<br>clusters per user.<br><br>## How the reconciler works<br><br>The reconciler lists existing policies<br>once and matches them to the desired<br>policies by name. It then creates<br>missing policies, skips matching ones<br>and edits the rest through their<br>existing `policy_id`.<br><br>[...]</td>
 </tr>
 </tbody>
 </table>
@@ -246,46 +190,70 @@ column is the prompt.
 <thead>
 <tr>
 <th width="33%">Prompt</th>
-<th width="33%">Baseline (no skill)</th>
-<th width="33%">Skill-based</th>
+<th width="33%">Before (no skill)</th>
+<th width="33%">After (rewritten with the skill)</th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td colspan="3">
-<strong>Slide titles</strong>, task 25, 
-<code>slides</code>. 
-The skill won 17 rules, the baseline won 3, and 5 were ties.
+<strong>Webhook notes</strong>, task 37, 
+<code>mixed_docs</code>. 
+Violations: 9 before, 2 after.
 </td>
 </tr>
 <tr>
-<td valign="top" width="33%">Write 5 slide titles and one short<br>supporting sentence each for a talk<br>about reducing LLM eval cost with<br>sampling.</td>
-<td valign="top" width="33%">1. **Why LLM Eval Costs Add Up Fast**<br>Large test sets, repeated model runs,<br>and human or model-graded judgments can<br>make evaluation expensive at scale.<br><br>2. **Sampling Preserves Signal While<br>Cutting Spend**<br>Evaluating a representative subset can<br>reveal performance trends without<br>running every example every time.<br><br>3. **Choose Samples That Match Your<br>Risk**<br>Stratified, random, or targeted sampling<br>helps focus evaluation effort on the<br>cases that matter most.<br><br>4. **Measure Confidence, Not Just<br>Scores**<br>Confidence intervals and variance<br>estimates show whether a sampled result<br>is reliable enough to guide decisions.<br><br>5. **Build Sampling Into the Eval<br>Workflow**<br>Use small routine samples for fast<br>iteration and larger samples only for<br>launches, regressions, or high-stakes<br>changes.</td>
-<td valign="top" width="33%">1. Measure less, but keep the signal<br>Sampling lets you score a smaller set of<br>examples while still estimating whether<br>model quality changed.<br><br>2. Start with the decision you need to<br>make<br>Choose the sample size based on the<br>change you need to detect, not on the<br>full size of the test set.<br><br>3. Use random sampling to avoid biased<br>results<br>A random sample gives each example a<br>fair chance to be selected, so the score<br>is more likely to reflect the full test<br>set.<br><br>4. Track uncertainty with confidence<br>intervals<br>A confidence interval shows the likely<br>range of the true score, so you can see<br>when a result is too close to call.<br><br>5. Spend more only when the result is<br>unclear<br>Run a small sample first, then score<br>more examples only when the first result<br>cannot support a decision.</td>
+<td valign="top" width="33%">Turn these rough notes into a clear<br>paragraph:<br>- webhook retries every 5 minutes<br>- stops after 12 attempts<br>- dead-letters to SQS<br>- on-call gets paged if dead-letter<br>depth &gt; 100<br>- successful deliveries write a receipt<br>with the partner request id<br>- ops can replay a dead-lettered event<br>from the admin tool after fixing the<br>destination</td>
+<td valign="top" width="33%">When a webhook delivery fails, the<br>system retries it every 5 minutes and<br>stops after 12 attempts. If the event<br>still hasn't been delivered, it is sent<br>to a dead-letter queue in SQS, and the<br>on-call engineer is paged if the depth<br>of that queue exceeds 100. Once the<br>problem with the destination has been<br>fixed, ops can replay a dead-lettered<br>event from the admin tool. Each<br>successful delivery writes a receipt<br>that includes the partner request ID.</td>
+<td valign="top" width="33%">The webhook writes a receipt with the<br>partner request ID after each successful<br>delivery. It retries a failed delivery<br>every 5 minutes and stops after 12<br>attempts. It then dead-letters the event<br>to SQS, i.e., moves the event to a queue<br>for undelivered events. On-call gets<br>paged if the queue holds more than 100<br>events. Ops can replay a dead-lettered<br>event from the admin tool after fixing<br>the destination.</td>
 </tr>
 <tr>
 <td colspan="3">
-<strong>Support reply</strong>, task 32, 
-<code>faq_support</code>. 
-The skill won 12 rules, the baseline won 3, and 10 were ties.
+<strong>Swordfish essay</strong>, task 68, 
+<code>essay</code>. 
+Violations: 22 before, 5 after.
 </td>
 </tr>
 <tr>
-<td valign="top" width="33%">Answer this user question helpfully:<br>Why did my export fail with "schema<br>mismatch" after yesterday's deploy?</td>
-<td valign="top" width="33%">Your export likely failed because<br>yesterday’s deploy changed the data<br>schema that the export job expects.<br><br>A “schema mismatch” usually means the<br>exporter expected one set of fields,<br>types, or column names, but the data now<br>has something different. Common causes<br>include:<br><br>- A column was renamed, removed, or<br>added<br>- A field type changed, such as `string`<br>to `integer`, `date` to `timestamp`, or<br>nullable to required<br>- The export template or saved query<br>still references the old schema<br>- A downstream destination, such as a<br>warehouse table or CSV mapping, has not<br>been updated<br>- Cached metadata from before the deploy<br>is still being used<br>- A migration ran partially or failed,<br>leaving the app and database out of sync<br><br>To troubleshoot:<br><br>1. Check the deploy notes or migration<br>diff from yesterday.<br>2. Compare the export’s expected schema<br>with the current database/API schema.<br>3. Look for renamed, remov<br><br>[...]</td>
-<td valign="top" width="33%">Your export likely failed because<br>yesterday's deploy changed the shape of<br>the data that the exporter writes, but<br>the export schema was not updated at the<br>same time.<br><br>A "schema mismatch" means the exporter<br>produced data with fields or types that<br>did not match what the destination<br>expected. For example, the deploy may<br>have added a new field, renamed a field,<br>removed a field, or changed a value from<br>a string to a number. When the<br>destination checked the export against<br>its saved schema, the check failed and<br>the export stopped.<br><br>The most likely causes are:<br><br>- The deploy changed one or more export<br>fields.<br>- The destination still expects the old<br>schema.<br>- A migration or schema update did not<br>run.<br>- The export job picked up mixed data<br>from before and after the deploy.<br>- A cached schema was still in use after<br>the deploy.<br><br>To debug it, check the export logs for<br>the exact field name in the mismatch<br><br>[...]</td>
+<td valign="top" width="33%">Write a 300-word essay on swordfish.</td>
+<td valign="top" width="33%"># The Swordfish: Gladiator of the Open<br>Sea<br><br>Few creatures embody speed and power as<br>vividly as the swordfish. Known<br>scientifically as *Xiphias gladius*, a<br>name drawn from the Greek and Latin<br>words for "sword," this predator is the<br>sole living member of its family,<br>Xiphiidae. It roams temperate and<br>tropical waters of the Atlantic,<br>Pacific, and Indian Oceans.<br><br>The swordfish's defining feature is its<br>long, flat bill, which can account for a<br>third or more of its body length.<br>Contrary to popular belief, it does not<br>typically spear its prey. Instead, it<br>slashes through schools of fish and<br>squid, stunning or injuring victims<br>before swallowing them. Adults commonly<br>reach about ten feet in length, and the<br>largest recorded specimens have exceeded<br>1,000 pounds. Females generally grow<br>larger than males.<br><br>Remarkable adaptations support this<br>hunting lifestyle. Swordfish often spend<br>daylight hours in d<br><br>[...]</td>
+<td valign="top" width="33%"># Swordfish<br><br>The swordfish (*Xiphias gladius*) is a<br>large predator named for its long, flat<br>bill, which can be a third or more of<br>its body length. It uses the bill to<br>slash through schools of fish and squid,<br>and then swallows the injured prey.<br>Adults commonly reach about ten feet,<br>and the largest on record weighed more<br>than 1,000 pounds. Females generally<br>grow larger than males.<br><br>The swordfish can hunt in deep, cold<br>water because it heats its own eyes and<br>brain. A special organ near the eyes<br>produces the heat, which sharpens the<br>fish's vision. As a result, the<br>swordfish can track fast prey in dim<br>water. It often spends the day at depth,<br>and then rises toward the surface at<br>night to feed. It lives in temperate and<br>tropical parts of the Atlantic, Pacific,<br>and Indian Oceans.<br><br>People have hunted swordfish for<br>thousands of years. Ancient<br>Mediterranean fishers used harpoons,<br>while modern fleet<br><br>[...]</td>
+</tr>
+<tr>
+<td colspan="3">
+<strong>Traffic essay</strong>, task 69, 
+<code>essay</code>. 
+Violations: 18 before, 8 after.
+</td>
+</tr>
+<tr>
+<td valign="top" width="33%">Write a 300-word essay on why adding a<br>road can make traffic worse. The reader<br>drives to work every day and has never<br>studied traffic.</td>
+<td valign="top" width="33%">**Why a New Road Can Slow You Down**<br><br>If your drive to work is crowded, the<br>solution seems obvious: build another<br>road. More pavement should mean more<br>room for everyone. Yet cities that add<br>roads often find that traffic returns<br>within a few years, and sometimes it<br>gets worse. There are two main reasons.<br><br>The first is that a faster road attracts<br>more drivers. Think of the trips you<br>avoid because of traffic. Maybe you<br>leave home early, take a back street, or<br>skip errands at rush hour. When a new<br>road opens, those choices change. Early<br>risers sleep in, back-street drivers<br>return to the highway, and some bus<br>riders decide to drive. Over time,<br>people even move farther from work<br>because the commute seems easy. Each<br>decision makes sense, but together they<br>fill the new space. Traffic planners<br>call this induced demand.<br><br>The second reason is stranger. Even with<br>the same number of cars, a new road<br><br>[...]</td>
+<td valign="top" width="33%">**Why a New Road Can Slow You Down**<br><br>You probably expect a new road to<br>shorten your drive to work, because cars<br>get more room. However, a new road can<br>fill up within a few years, and it can<br>even make traffic worse. The cause is<br>how drivers respond to it.<br><br>Drivers already work around traffic. For<br>example, you might leave home early or<br>skip errands at rush hour. Drivers drop<br>such habits when a new road makes<br>driving faster. Early risers leave<br>later, and some bus riders start to<br>drive. Over time, some people even move<br>farther from work, because the drive<br>seems easy. Together, they fill the new<br>road. Traffic planners call the extra<br>driving "induced demand".<br><br>Drivers can also end up with slower<br>trips when the number of cars stays the<br>same. Imagine two routes from your home<br>to downtown. Each route has a narrow<br>bridge, which slows down as cars fill<br>it, and a long, wide road, which takes<br>the sa<br><br>[...]</td>
+</tr>
+<tr>
+<td colspan="3">
+<strong>Antibiotics and colds</strong>, task 71, 
+<code>explain</code>. 
+Violations: 8 before, 4 after.
+</td>
+</tr>
+<tr>
+<td valign="top" width="33%">Explain why antibiotics don't help with<br>a cold. The reader is a parent who wants<br>them for a sick child. Keep it under 200<br>words.</td>
+<td valign="top" width="33%">It's hard to watch your child feel<br>miserable, and wanting medicine that<br>will fix it makes sense. But antibiotics<br>won't help a cold.<br><br>Colds are caused by viruses, while<br>antibiotics only work against bacteria.<br>They attack parts of bacterial cells<br>that viruses simply don't have, so the<br>medicine has nothing to act on. Your<br>child won't get better faster or be less<br>contagious.<br><br>Antibiotics can also cause harm,<br>including diarrhea, rashes, and allergic<br>reactions. Unnecessary use helps<br>bacteria become resistant, making future<br>infections harder to treat.<br><br>What does help is rest, plenty of<br>fluids, saline nose drops, and a<br>cool-mist humidifier. Honey can ease a<br>cough, but never give it to a baby under<br>12 months. Ask your doctor or pharmacist<br>before using cold medicines, especially<br>for young children.<br><br>Yellow or green mucus is common with<br>colds and doesn't by itself mean your<br>child needs antibiotics.<br><br>[...]</td>
+<td valign="top" width="33%">Antibiotics won't help your child's<br>cold. They work by attacking parts of<br>bacteria, and colds come from viruses,<br>which lack the parts antibiotics attack.<br>Your child would stay sick, and<br>contagious, for just as long.<br><br>Antibiotics can also harm your child.<br>They can cause side effects, e.g.,<br>diarrhea, allergic reactions.<br>Unnecessary use also helps bacteria<br>become resistant (able to survive<br>antibiotics), so future infections are<br>harder to treat.<br><br>Your child will feel better with rest<br>and plenty of fluids. Saline nose drops<br>can ease a blocked nose, and honey can<br>ease a cough. Never give honey to a baby<br>under 12 months. Ask your doctor or<br>pharmacist before giving a young child<br>cold medicine.<br><br>Your child may have yellow or green<br>mucus, which is common with a cold and<br>is no reason by itself for antibiotics.<br>However, your child may have a bacterial<br>infection or another problem if symptoms<br>worsen,<br><br>[...]</td>
 </tr>
 <tr>
 <td colspan="3">
 <strong>Engineering brief</strong>, task 67, 
 <code>project_update</code>. 
-The skill won 11 rules, the baseline won 3, and 11 were ties.
+Violations: 9 before, 3 after.
 </td>
 </tr>
 <tr>
 <td valign="top" width="33%">Write a short Slack brief for<br>engineering. Cover these facts: search<br>ranking moved from heuristics to a<br>scored model, p95 latency went from<br>900ms to 220ms, recall on long queries<br>is still untested, the old heuristic<br>path is still in the repo as a fallback,<br>dark mode shipped, the invite link bug<br>is fixed, analytics export is blocked on<br>a schema mismatch, the renderer got some<br>cleanup, and a few small copy edits<br>landed.</td>
-<td valign="top" width="33%">Engineering brief:<br><br>- Search ranking has moved from<br>heuristics to a scored model.<br>- Search p95 latency improved from<br>~900ms to ~220ms.<br>- Recall on long queries is still<br>untested and needs validation.<br>- The old heuristic ranking path remains<br>in the repo as a fallback.<br>- Dark mode has shipped.<br>- The invite link bug is fixed.<br>- Analytics export is currently blocked<br>on a schema mismatch.<br>- Renderer cleanup landed.<br>- A few small copy edits also went out.</td>
-<td valign="top" width="33%">Search ranking now uses a scored model<br>instead of heuristics, and p95 latency<br>fell from 900 ms to 220 ms. The old<br>heuristic path is still in the repo as a<br>fallback. To do: test recall on long<br>queries.<br><br>Shipped:<br>- Dark mode<br>- Invite link fix<br>- Renderer cleanup<br>- Small copy edits<br><br>Blocked:<br>- Analytics export is blocked on a<br>schema mismatch.</td>
+<td valign="top" width="33%">**Engineering update**<br><br>**Search ranking:** Ranking now runs on<br>a scored model instead of heuristics.<br>p95 latency dropped from 900ms to 220ms.<br>• *Not yet tested:* recall on long<br>queries. Treat result quality there as<br>unknown for now.<br>• *Fallback:* the old heuristic path is<br>still in the repo if we need it.<br><br>**Blocked:** Analytics export is held up<br>by a schema mismatch.<br><br>**Shipped**<br>• Dark mode is live<br>• Invite link bug is fixed<br><br>**Minor:** Some renderer cleanup and a<br>few small copy edits also landed.</td>
+<td valign="top" width="33%">**Search ranking** moved from heuristics<br>to a scored model, and its p95 latency<br>went from 900ms to 220ms. However, its<br>recall on long queries is still<br>untested. The old heuristic path is<br>still in the repo as a fallback.<br><br>**Analytics export** is blocked on a<br>schema mismatch.<br><br>**Also landed:** Dark mode shipped, and<br>the invite link bug is fixed. The<br>renderer got some cleanup, along with a<br>few small copy edits elsewhere.</td>
 </tr>
 </tbody>
 </table>
