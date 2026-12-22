@@ -7,7 +7,7 @@
   },
   {
     "name": "subject choice and place",
-    "rule": "The *main* subject and verb of every sentence should be in the beginning of the sentence. The subject should be who or what the paragraph is about. Keep the same subject from one sentence to the next, and only change it when the paragraph moves on to something else.",
+    "rule": "Write each paragraph as a story about one person or thing, usually the people who have the problem. Make that person or thing the *main* subject of every sentence until the paragraph moves on to something else, even if my text uses a different subject. Put the subject and verb in the beginning of the sentence. Only a transition word can come before them.",
     "violation": "A sentence that puts a clause (e.g., 'If the job fails,' or 'As the work nears completion,') or a phrase of more than four words before its main subject. A sentence that separates its main subject from its verb with a long clause. A sentence whose main subject is a side character or an abstract noun when the paragraph is about someone or something else. A sentence that switches to a new subject, or to a new name for the same subject, while the paragraph is still about the old one.",
     "not_a_violation": "Headings, labels, and list items that are not full sentences. Commands, where the verb comes first. A short opening of up to four words, e.g., 'By late April,'. A pronoun for the same subject. A new subject where the paragraph really moves on, e.g., to the next part of a process it explains or the other side of a comparison it makes."
   },
@@ -25,7 +25,7 @@
   },
   {
     "name": "sentences connect",
-    "rule": "Each sentence should lead into the next sentence. Connect sentences by putting ideas in an order that makes sense, and mix short and long sentences (that is, don't make every sentence a compound sentence). Use long sentences to explain or add detail, and short sentences to make a main point or signal a change.",
+    "rule": "Each sentence should lead into the next sentence: it should say what the subject did because of the sentence before it, and start with a transition word if the link isn't obvious. Connect sentences by putting ideas in an order that makes sense, and mix short and long sentences (that is, don't make every sentence a compound sentence). Use long sentences to explain or add detail, and short sentences to make a main point or signal a change.",
     "violation": "A sentence whose topic does not come from the sentence before it, so the reader has to work out the connection. Quote the sentence that fails to connect. A paragraph where nearly every sentence joins two ideas with a word such as 'and', 'so', or 'because': quote its first such sentence. A paragraph where every sentence is short and about the same length: quote its first sentence.",
     "not_a_violation": "The first sentence after a heading. Separate items in a list or table. A sentence that connects by meaning but has no connecting word: words such as 'First' or 'Moreover' are not required and earn no credit."
   },
