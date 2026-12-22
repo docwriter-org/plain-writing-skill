@@ -27,4 +27,4 @@ description: >-
 
 ## After writing
 
-Do a pass on the rules after writing, to rephrase and re-present the text for the human reading it. In this pass, think about what the points are and whittle out everything else.
+Great writers typically find that they need to do another pass, because the first draft is where they work out what they want to say. First, reread the draft and think about what the main points are. Then rewrite the draft around the main points for the human reading it, following the rules above, and whittle out everything else.
