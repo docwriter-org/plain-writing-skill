@@ -6,10 +6,10 @@
     "not_a_violation": "A detail that is left out but that the reader can do without. Length or style."
   },
   {
-    "name": "subject and verb",
-    "rule": "The main subject and verb of every sentence should be in the beginning of the sentence. Pick the subject the sentence is really about, usually the person or thing doing the action. For example, write \"You can eat swordfish again\", since \"The recovery makes swordfish a reasonable choice\" is about people eating swordfish. Use tenses consistent with your model of the person who asked the question.",
-    "violation": "A sentence that puts a clause (e.g., 'If the job fails,' or 'As the work nears completion,') or a phrase of more than four words before its main subject. A sentence that separates its main subject from its verb with a long clause. A tense that does not fit the reader's point in time. A subject that is not what the sentence is really about, often an abstract noun with a weak verb such as 'makes', 'carries', or 'allows', where a person or thing doing the action would be the better subject. Name the better subject in the reason.",
-    "not_a_violation": "Headings, labels, and list items that are not full sentences. Commands, where the verb comes first. A short opening of up to four words, e.g., 'By late April,'. A thing as the subject when the sentence is about it, e.g., 'The export failed'."
+    "name": "subject and verb first",
+    "rule": "The main subject and verb of every sentence should be in the beginning of the sentence. Use tenses consistent with your model of the person who asked the question.",
+    "violation": "A sentence that puts a clause (e.g., 'If the job fails,' or 'As the work nears completion,') or a phrase of more than four words before its main subject. A sentence that separates its main subject from its verb with a long clause. A tense that does not fit the reader's point in time.",
+    "not_a_violation": "Headings, labels, and list items that are not full sentences. Commands, where the verb comes first. A short opening of up to four words, e.g., 'By late April,'."
   },
   {
     "name": "no demonstratives",
@@ -19,8 +19,8 @@
   },
   {
     "name": "sentences connect",
-    "rule": "Each sentence should lead into the next sentence. Make sure sentences flow from one to the next / connect.",
-    "violation": "A sentence whose topic does not come from the sentence before it, so the reader has to work out the connection. Quote the sentence that fails to connect.",
+    "rule": "Each sentence should lead into the next sentence. Connect sentences by putting ideas in an order that makes sense, and mix short and long sentences. Don't make every sentence a compound sentence.",
+    "violation": "A sentence whose topic does not come from the sentence before it, so the reader has to work out the connection. Quote the sentence that fails to connect. A paragraph where nearly every sentence joins two ideas with a word such as 'and', 'so', or 'because': quote its first such sentence. A paragraph where every sentence is short and about the same length: quote its first sentence.",
     "not_a_violation": "The first sentence after a heading. Separate items in a list or table. A sentence that connects by meaning but has no connecting word: words such as 'First' or 'Moreover' are not required and earn no credit."
   },
   {
