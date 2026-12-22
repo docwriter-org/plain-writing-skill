@@ -19,12 +19,11 @@ EXCERPT_CHARS = 900
 # about one third of the README width.
 CELL_WRAP = 40
 SAMPLES = (
-    ("05", "Product launch copy"),
-    ("08", "Slide script"),
-    ("02", "Product memo"),
-    ("59", "Fable wrap-up"),
-    ("25", "Slide titles"),
-    ("32", "Support reply"),
+    ("59", "Coding wrap-up"),
+    ("37", "Webhook notes"),
+    ("68", "Swordfish essay"),
+    ("69", "Traffic essay"),
+    ("71", "Antibiotics and colds"),
     ("67", "Engineering brief"),
 )
 
@@ -268,11 +267,14 @@ def main() -> None:
         "",
         f"`dataset.jsonl` has {len(dataset)} writing tasks.",
         "",
-        "- `01`–`40`: short prompts, public-domain excerpts, and LLM slop.",
-        "- `41`–`50`: long research and support-agent histories.",
-        "- `51`–`65`: Claude Fable 5 coding-agent traces. The writer sees the",
-        "  full trace and is asked to rewrite the longest wrap-up.",
-        "- `66`–`67`: chat context and short-list checks.",
+        "Each task gives the writer all the context it needs, so a problem in",
+        "the text is a writing problem.",
+        "",
+        "- `23`, `37`, `67`: short prompts that list the facts to cover.",
+        "- `48`–`50`: support-agent histories. The writer writes a handoff note.",
+        "- `55`, `59`, `62`: Claude Fable 5 coding-agent traces. The writer sees",
+        "  the full trace and is asked to rewrite the longest wrap-up.",
+        "- `68`–`73`: essays and explanations on well-known topics.",
         "",
         "For a history task, we load a conversation from `sources/` and append",
         "the prompt as the last user turn. Fable traces are rebuilt with",

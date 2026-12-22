@@ -9,7 +9,7 @@ quote, and quotes that are not in the text are thrown out. Fewer is better.
 Usage:
   cd evals
   uv sync
-  uv run python run_eval.py --ids 05,12,32,50,59 --out outputs/pilot
+  uv run python run_eval.py --ids 37,50,59,68,69 --out outputs/pilot
   uv run python run_eval.py --out outputs/all
 
 checks.json says what counts as a violation of each bullet. It must have exactly
