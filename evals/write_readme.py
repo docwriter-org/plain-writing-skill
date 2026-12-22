@@ -9,7 +9,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 DATASET = ROOT / "dataset.jsonl"
 CHECKS = ROOT / "checks.json"
-VERSIONS = ("baseline", "previous", "skill")
+VERSIONS = ("baseline", "skill")
 README = ROOT / "README.md"
 OUTPUTS = ROOT / "outputs"
 RESULT_DIRS = (OUTPUTS / "all",)
@@ -99,7 +99,7 @@ def results_table(rows: list[dict]) -> str:
             found = [len(row["checks"][version][index]["violations"]) for row in rows]
             cells.append(f"{sum(found)} ({found.count(0)})")
         table.append(cells)
-    return html_table(["Check", "No skill", "Previous skill", "Current skill"], table)
+    return html_table(["Check", "No skill", "Skill"], table)
 
 
 def html_escape(text: str) -> str:
@@ -259,7 +259,7 @@ def main() -> None:
         "",
         "These evals ask whether giving `SKILL.md` to a writer produces text that",
         "follows the plain-writing rules better than a writer that does not see",
-        "the skill, or that sees the previous version of the skill.",
+        "the skill.",
         "",
         "## Eval procedure",
         "",
@@ -291,11 +291,6 @@ def main() -> None:
         "The same user messages are sent again, to the same model, with `SKILL.md`",
         "in the system prompt. The writer is told to follow those rules. It does",
         "not see the baseline output.",
-        "",
-        "### Previous skill",
-        "",
-        "The same user messages are sent a third time with `skills/previous.md`, the",
-        "version of the skill before the current one.",
         "",
         "### How it is judged",
         "",

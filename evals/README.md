@@ -2,7 +2,7 @@
 
 These evals ask whether giving `SKILL.md` to a writer produces text that
 follows the plain-writing rules better than a writer that does not see
-the skill, or that sees the previous version of the skill.
+the skill.
 
 ## Eval procedure
 
@@ -34,11 +34,6 @@ The writer does not see `SKILL.md`.
 The same user messages are sent again, to the same model, with `SKILL.md`
 in the system prompt. The writer is told to follow those rules. It does
 not see the baseline output.
-
-### Previous skill
-
-The same user messages are sent a third time with `skills/previous.md`, the
-version of the skill before the current one.
 
 ### How it is judged
 
@@ -81,50 +76,42 @@ with none in parentheses.
 <tr>
 <th>Check</th>
 <th>No skill</th>
-<th>Previous skill</th>
-<th>Current skill</th>
+<th>Skill</th>
 </tr>
 </thead>
 <tbody>
 <tr>
 <td>1. model of the reader</td>
 <td>4 (12)</td>
-<td>10 (8)</td>
 <td>9 (10)</td>
 </tr>
 <tr>
 <td>2. most important points</td>
 <td>2 (14)</td>
-<td>1 (14)</td>
 <td>3 (13)</td>
 </tr>
 <tr>
 <td>3. subject choice and place</td>
 <td>87 (1)</td>
-<td>77 (0)</td>
 <td>57 (2)</td>
 </tr>
 <tr>
 <td>4. consistent tenses</td>
 <td>0 (15)</td>
 <td>1 (14)</td>
-<td>1 (14)</td>
 </tr>
 <tr>
 <td>5. no demonstratives</td>
 <td>41 (1)</td>
-<td>17 (6)</td>
 <td>4 (12)</td>
 </tr>
 <tr>
 <td>6. sentences connect</td>
 <td>10 (8)</td>
-<td>18 (5)</td>
 <td>10 (7)</td>
 </tr>
 <tr>
 <td>7. known or defined words</td>
-<td>1 (14)</td>
 <td>1 (14)</td>
 <td>1 (14)</td>
 </tr>
@@ -132,36 +119,30 @@ with none in parentheses.
 <td>8. one term per concept</td>
 <td>1 (14)</td>
 <td>0 (15)</td>
-<td>0 (15)</td>
 </tr>
 <tr>
 <td>9. concise</td>
 <td>63 (0)</td>
-<td>61 (0)</td>
 <td>40 (0)</td>
 </tr>
 <tr>
 <td>10. user's original words</td>
 <td>16 (7)</td>
-<td>15 (7)</td>
 <td>3 (13)</td>
 </tr>
 <tr>
 <td>11. no rule of three</td>
 <td>23 (4)</td>
-<td>17 (4)</td>
 <td>6 (10)</td>
 </tr>
 <tr>
 <td>12. no negative contrast</td>
 <td>4 (11)</td>
 <td>0 (15)</td>
-<td>0 (15)</td>
 </tr>
 <tr>
 <td>13. no opening with a count</td>
 <td>2 (13)</td>
-<td>0 (15)</td>
 <td>1 (14)</td>
 </tr>
 </tbody>

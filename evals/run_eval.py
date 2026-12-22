@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Compare the plain-writing skill with no skill and with the previous skill.
+"""Compare the plain-writing skill with no skill.
 
-Each task is written three times by the same model: with no skill (baseline),
-with the previous skill, and with the current skill. A judge then runs one check
-per bullet in SKILL.md on each text. A check lists every violation with an exact
-quote, and quotes that are not in the text are thrown out. Fewer is better.
+Each task is written twice by the same model: with no skill (baseline) and with
+the skill. A judge then runs one check per bullet in SKILL.md on each text. A
+check lists every violation with an exact quote, and quotes that are not in the
+text are thrown out. Fewer is better.
 
 Usage:
   cd evals
@@ -41,7 +41,6 @@ SOURCES = EVALS / "sources"
 DATASET = EVALS / "dataset.jsonl"
 SKILL = ROOT / "skills" / "plain-writing" / "SKILL.md"
 CHECKS = EVALS / "checks.json"
-PREVIOUS_SKILL = EVALS / "skills" / "previous.md"
 DEFAULT_OUT = EVALS / "outputs" / "all"
 
 DEFAULT_MODEL = "claude-opus-5-6"
@@ -84,7 +83,7 @@ around it. Return one label for every number:
 - other: a conjunction ("says that"), a relative pronoun ("the tool that runs"),
   or any use inside a quotation from the source"""
 
-VERSIONS = ("baseline", "previous", "skill")
+VERSIONS = ("baseline", "skill")
 
 
 class Violation(BaseModel):
@@ -418,15 +417,11 @@ def main() -> int:
 
     client = anthropic.Anthropic(max_retries=6)
     skill_text = SKILL.read_text()
-    previous_text = PREVIOUS_SKILL.read_text()
     checks = load_checks(skill_text)
     systems = {
         "baseline": BASELINE_SYSTEM,
-        **{
-            name: "Follow the plain-writing skill below exactly when you write.\n\n"
-                  f"{text}\n\nReturn only the requested writing."
-            for name, text in (("previous", previous_text), ("skill", skill_text))
-        },
+        "skill": "Follow the plain-writing skill below exactly when you write.\n\n"
+                 f"{skill_text}\n\nReturn only the requested writing.",
     }
     usage = Usage()
     slots = threading.Semaphore(max(1, args.concurrency))
