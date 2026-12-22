@@ -28,4 +28,4 @@ description: >-
 
 ## After writing
 
-Great writers typically find that they need to do another pass, because the first draft is where they work out what they want to say. So write a full draft first. Then, as a separate step, reread the draft and think about what the most important point(s) of each paragraph or section are. Finally, rewrite each paragraph or section around its most important point(s) for the human reading it, following the rules above, and whittle out everything else.
+Great writers typically find that they need to do another pass, because the first draft is where they work out what they want to say. So write a full draft first (of course following the rules as best as you can). But then, as a separate step, reread the draft and think about what the most important point(s) of each paragraph or section are. Finally, rewrite each paragraph or section around its most important point(s) for the human reading it, following the rules above, and whittle out everything else.
