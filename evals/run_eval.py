@@ -44,7 +44,7 @@ PREVIOUS_SKILL = EVALS / "skills" / "previous.md"
 DEFAULT_OUT = EVALS / "outputs" / "all"
 
 DEFAULT_MODEL = "claude-opus-5-6"
-DEFAULT_JUDGE_MODEL = "claude-opus-5-6"
+DEFAULT_JUDGE_MODEL = "claude-sonnet-5-6"
 DEFAULT_EFFORT = "medium"
 DEFAULT_CONCURRENCY = 8
 MAX_TOKENS = 16000  # Includes thinking tokens.
@@ -248,19 +248,21 @@ def run_check(ask, check: dict, item: dict, text: str, user_messages: str) -> di
 def run_one_item(item: dict, ctx: dict) -> dict:
     path = ctx["out"] / f"{item['id']}.json"
     saved = json.loads(path.read_text()) if path.exists() else {}
-    if saved.get("write_key") != ctx["write_key"]:
-        saved = {}
-    if saved.get("check_key") == ctx["check_key"] and saved.get("complete"):
+    saved_keys = saved.get("write_keys", {})
+    texts = {name: saved["texts"][name] for name in VERSIONS
+             if saved_keys.get(name) == ctx["write_keys"][name]}
+    missing = [name for name in VERSIONS if name not in texts]
+    if (not missing and saved.get("check_key") == ctx["check_key"]
+            and saved.get("complete")):
         print(f"reuse {item['id']}", flush=True)
         return saved
 
-    texts = saved.get("texts")
-    if not texts:
+    if missing:
         messages = build_messages(item)
         with ThreadPoolExecutor(max_workers=len(VERSIONS)) as pool:
             writing = {name: pool.submit(ctx["write"], ctx["systems"][name], messages)
-                       for name in VERSIONS}
-            texts = {name: future.result() for name, future in writing.items()}
+                       for name in missing}
+            texts.update({name: future.result() for name, future in writing.items()})
     row = {
         "id": item["id"],
         "category": item.get("category", ""),
@@ -268,7 +270,7 @@ def run_one_item(item: dict, ctx: dict) -> dict:
         "history_file": item.get("history_file"),
         "model": ctx["model"],
         "judge_model": ctx["judge_model"],
-        "write_key": ctx["write_key"],
+        "write_keys": ctx["write_keys"],
         "texts": texts,
         "words": {name: len(text.split()) for name, text in texts.items()},
     }
@@ -386,7 +388,8 @@ def main() -> int:
         "systems": systems,
         "model": args.model,
         "judge_model": args.judge_model,
-        "write_key": key_of(systems, args.model, args.effort),
+        "write_keys": {name: key_of(system, args.model, args.effort)
+                       for name, system in systems.items()},
         "check_key": key_of(JUDGE_SYSTEM, checks, args.judge_model, args.effort),
         "write": lambda system, messages: call(
             client, usage, slots, args.model, args.effort, system, messages),

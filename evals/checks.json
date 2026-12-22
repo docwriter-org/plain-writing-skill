@@ -32,8 +32,8 @@
   {
     "name": "one term per concept",
     "rule": "Use consistent terminology (don't use 2 different words for the same concept).",
-    "violation": "A second word or phrase for a thing or action the text already named differently, e.g., 'schema' and later 'structure'. Quote the second term and name the first in the reason.",
-    "not_a_violation": "A pronoun or a shortened form of the same term. Two words for two different things. Words inside a quotation from the source."
+    "violation": "A second name for a thing the text already named, where a reader could wonder whether the two names mean different things, e.g., 'schema' and later 'structure'. Quote the second name and give the first in the reason.",
+    "not_a_violation": "A pronoun, a shortened form, or a general word for the same thing, e.g., 'the tower' after 'the lighthouse'. Ordinary verbs that vary, e.g., 'change' and 'update'. Both words when the user's prompt or source uses both. Words inside a quotation from the source."
   },
   {
     "name": "concise",
@@ -48,10 +48,10 @@
     "not_a_violation": "Wording the task itself asks to change, e.g., hype, jargon, or old-fashioned English outside quotation marks. New information the user did not word. Small differences in grammar or number format."
   },
   {
-    "name": "no lists of three",
-    "rule": "Don't use lists of three.",
-    "violation": "Exactly three parallel items in one sentence, a bullet or numbered list with exactly three items, or three parallel sentences in a row. Quote the three items, or the first item of a bullet list.",
-    "not_a_violation": "Lists of two, or of four or more. Table rows. Words inside a quotation from the source."
+    "name": "no rule of three",
+    "rule": "Don't use the rule of three. Don't say three things unless there are exactly three, and it's clear in the writing that there are three.",
+    "violation": "Three parallel items in a sentence, three bullets, or three parallel sentences in a row, where three was the writer's choice: the items are examples, overlap, or could be grouped or cut to another number. Also three items that really are the full set, where the reader cannot tell from the text that the set is complete. Quote the three items, or the first item of a bullet list.",
+    "not_a_violation": "Exactly three real things, e.g., the three fields an API accepts, where the text makes clear that they are the full set. Lists of two, or of four or more. Table rows. Words inside a quotation from the source."
   },
   {
     "name": "no negative contrast",
@@ -64,11 +64,5 @@
     "rule": "Don't open with a count (\"Three things to know...\").",
     "violation": "A sentence, heading, or list introduction that announces how many points follow, e.g., 'Three things to know' or 'The guidelines cover four things'.",
     "not_a_violation": "A number that is itself a fact, e.g., 'all 89 checks pass'."
-  },
-  {
-    "name": "no \"own\"",
-    "rule": "Never use the word \"own\".",
-    "violation": "Any use of the word 'own', e.g., 'its own definition'.",
-    "not_a_violation": "Other words that contain the letters, e.g., 'owner' or 'known'. Words inside a quotation from the source."
   }
 ]
