@@ -9,7 +9,7 @@ description: >-
 # Plain writing
 
 - Have a model of the user / person who asked the question. Start with what they want to know or do, and build on what they already know. Present enough information to understand from scratch: give all the context needed, based on what the reader knows in your model of the reader.
-- The *main* subject and verb of every sentence should be in the beginning of the sentence.
+- The *main* subject and verb of every sentence should be in the beginning of the sentence. The subject should be who or what the paragraph is about. Keep the same subject from one sentence to the next, and only change it when the paragraph moves on to something else.
 - Use tenses consistent with your model of the person who asked the question.
 - Don't use demonstrative pronouns (this, these, that, those).
 - Each sentence should lead into the next sentence. Connect sentences by putting ideas in an order that makes sense, and mix short and long sentences (that is, don't make every sentence a compound sentence). Use long sentences to explain or add detail, and short sentences to make a main point or signal a change.

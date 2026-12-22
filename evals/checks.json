@@ -6,10 +6,10 @@
     "not_a_violation": "A detail that is left out but that the reader can do without. Length or style."
   },
   {
-    "name": "subject and verb first",
-    "rule": "The *main* subject and verb of every sentence should be in the beginning of the sentence.",
-    "violation": "A sentence that puts a clause (e.g., 'If the job fails,' or 'As the work nears completion,') or a phrase of more than four words before its main subject. A sentence that separates its main subject from its verb with a long clause.",
-    "not_a_violation": "Headings, labels, and list items that are not full sentences. Commands, where the verb comes first. A short opening of up to four words, e.g., 'By late April,'."
+    "name": "subject choice and place",
+    "rule": "The *main* subject and verb of every sentence should be in the beginning of the sentence. The subject should be who or what the paragraph is about. Keep the same subject from one sentence to the next, and only change it when the paragraph moves on to something else.",
+    "violation": "A sentence that puts a clause (e.g., 'If the job fails,' or 'As the work nears completion,') or a phrase of more than four words before its main subject. A sentence that separates its main subject from its verb with a long clause. A sentence whose main subject is a side character or an abstract noun when the paragraph is about someone or something else. A sentence that switches to a new subject, or to a new name for the same subject, while the paragraph is still about the old one.",
+    "not_a_violation": "Headings, labels, and list items that are not full sentences. Commands, where the verb comes first. A short opening of up to four words, e.g., 'By late April,'. A pronoun for the same subject. A new subject where the paragraph really moves on, e.g., to the next part of a process it explains or the other side of a comparison it makes."
   },
   {
     "name": "consistent tenses",
