@@ -133,7 +133,7 @@ def load_checks(skill_text: str) -> list[dict]:
     body = re.sub(r"\A---\n.*?\n---\n", "", skill_text, flags=re.DOTALL)
     rules = [
         re.sub(r"\s+", " ", match).strip()
-        for match in re.findall(r"^- (.+(?:\n  .+)*)", body, re.MULTILINE)
+        for match in re.findall(r"^- (.+(?:\n+  .+)*)", body, re.MULTILINE)
     ]
     checks = json.loads(CHECKS.read_text())
     if not rules or [check["rule"] for check in checks] != rules:

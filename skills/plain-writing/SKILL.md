@@ -17,9 +17,11 @@ description: >-
 - Use consistent terminology (don't use 2 different words for the same concept).
 - Be as concise as possible. For every sentence / phrase you write, double check that you really need it and that it adds new information, else delete it.
 - Use my original words as much as possible, including text I sent in previous messages.
-- Don't write "X, Y, and Z" or "X, Y, or Z", unless my text or the source lists exactly those three things. For example, "The explanations are for stakeholders, junior engineers, and teams outside engineering" can become either option below. The second is better in this case, because the groups are only examples. The first might be better in other cases, e.g., when one item matters most.
+- Don't write "X, Y, and Z" or "X, Y, or Z", unless my text or the source lists exactly those three things. For example, "The explanations are for stakeholders, junior engineers, and teams outside engineering" can become either:
   - One item, then the general group: "The explanations are for junior engineers and, more generally, people who don't have experience writing code."
   - The general group, then two examples: "The explanations are for people who don't have experience writing code, e.g., junior engineers, designers."
+
+  The second is better in this case, because the groups are only examples. The first might be better in other cases, e.g., when one item matters most.
 - Don't use negative contrast ("not X, it's Y" or "Y, not X").
 - Don't open with a count ("Three things to know...").
 
