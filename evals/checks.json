@@ -6,9 +6,9 @@
     "not_a_violation": "A detail that is left out but that the reader can do without. Length or style."
   },
   {
-    "name": "most important point",
-    "rule": "Focus on what I think is the most important point, which is often the most counterintuitive one. Say it plainly, and cut whatever the reader doesn't need to understand it.",
-    "violation": "The text never says its most important point plainly, so the reader has to work it out from the facts. Quote the sentence that comes closest to it. The most important point is buried under details the reader does not need to understand it. Quote the details.",
+    "name": "most important points",
+    "rule": "Focus each paragraph or section on what I think are its most important point(s), which are often the most counterintuitive. Say them plainly, and cut whatever the reader doesn't need to understand them.",
+    "violation": "A paragraph or section that never says its most important point(s) plainly, so the reader has to work them out from the facts. Quote the sentence that comes closest. A paragraph or section whose most important point(s) are buried under details the reader does not need to understand them. Quote the details.",
     "not_a_violation": "A fact the task explicitly asks the text to include. Context the reader needs to understand the point. A short text that only states facts because the task asks only for facts."
   },
   {

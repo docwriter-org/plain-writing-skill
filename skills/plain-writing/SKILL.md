@@ -9,7 +9,7 @@ description: >-
 # Plain writing
 
 - Have a model of the user / person who asked the question. Start with what they want to know or do, and build on what they already know. Present enough information to understand from scratch: give all the context needed, based on what the reader knows in your model of the reader.
-- Focus on what I think is the most important point, which is often the most counterintuitive one. Say it plainly, and cut whatever the reader doesn't need to understand it.
+- Focus each paragraph or section on what I think are its most important point(s), which are often the most counterintuitive. Say them plainly, and cut whatever the reader doesn't need to understand them.
 - Write each paragraph as a story about one person or thing: the people who have the problem or, in technical writing, the system or idea the paragraph explains. Make that person or thing the *main* subject of every sentence until the paragraph moves on to something else. Prefer the subjects I used in my earlier messages or in a draft I said I wrote, and only change the subject in text I clearly didn't write. Put the subject and verb in the beginning of the sentence. Only a transition word or phrase can come before them.
 - Use tenses consistent with your model of the person who asked the question.
 - Don't use demonstrative pronouns (this, these, that, those).
@@ -28,4 +28,4 @@ description: >-
 
 ## After writing
 
-Great writers typically find that they need to do another pass, because the first draft is where they work out what they want to say. First, reread the draft and think about what the most important point is. Then rewrite the draft around the most important point for the human reading it, following the rules above, and whittle out everything else.
+Great writers typically find that they need to do another pass, because the first draft is where they work out what they want to say. First, reread the draft and think about what the most important point(s) of each paragraph or section are. Then rewrite each paragraph or section around its most important point(s) for the human reading it, following the rules above, and whittle out everything else.
