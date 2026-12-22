@@ -2,8 +2,9 @@
 """Compare the plain-writing skill with no skill and with the previous skill.
 
 Each task is written three times by the same model: with no skill (baseline),
-with the previous skill, and with the current skill. A judge then compares the
-current text with each of the other two on every rule in the current SKILL.md.
+with the previous skill, and with the current skill. A judge then runs one check
+per bullet in SKILL.md on each text. A check lists every violation with an exact
+quote, and quotes that are not in the text are thrown out. Fewer is better.
 
 Usage:
   cd evals
@@ -11,8 +12,11 @@ Usage:
   uv run python run_eval.py --ids 05,12,32,50,59 --out outputs/pilot
   uv run python run_eval.py --out outputs/all
 
-Finished tasks in --out are reused when the skills, models, and effort match,
-so a stopped run can be started again without paying twice.
+checks.json says what counts as a violation of each bullet. It must have exactly
+one check per bullet, in the same words, or the run stops.
+
+Finished work in --out is reused when nothing it depends on has changed. After an
+edit to checks.json, only the checks run again and the texts are kept.
 """
 
 from __future__ import annotations
@@ -20,13 +24,11 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
-import random
 import re
 import sys
 import threading
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
-from typing import Literal
 
 import anthropic
 from dotenv import load_dotenv
@@ -37,6 +39,7 @@ EVALS = Path(__file__).resolve().parent
 SOURCES = EVALS / "sources"
 DATASET = EVALS / "dataset.jsonl"
 SKILL = ROOT / "skills" / "plain-writing" / "SKILL.md"
+CHECKS = EVALS / "checks.json"
 PREVIOUS_SKILL = EVALS / "skills" / "previous.md"
 DEFAULT_OUT = EVALS / "outputs" / "all"
 
@@ -57,32 +60,28 @@ BASELINE_SYSTEM = (
     "Return only the requested writing."
 )
 
-JUDGE_SYSTEM = """You compare two texts against one writing rule.
+JUDGE_SYSTEM = """You check one text against one writing rule and list every violation.
 
-Judge only this rule. Ignore every other writing preference. If both texts follow
-the rule about equally, return "tie". If one text drops important task content so
-badly that the comparison is unfair, still judge only the writing rule, and prefer
-the text that follows the rule unless both break it equally.
+Check only this rule. Ignore every other writing preference, and do not suggest
+improvements. In the rule, "you" is the writer and "I", "me", and "my" are the
+user who gave the task.
 
-In the rule, "you" is the writer and "I", "me", and "my" are the user who gave
-the task. Give one short sentence as the reason, then the winner."""
+For each violation, copy the exact words from the text into "quote", as short as
+possible while still showing the violation, and say in one short sentence why it
+breaks the rule. List each violation once. Report only clear violations: when you
+are unsure, leave it out. An empty list is a good answer for a text that follows
+the rule."""
 
-# Reported apart from the rules. "Be as concise as possible" can reward a text
-# for leaving out facts, and no writing rule would catch the loss.
-FACTS_CHECK = {
-    "id": 0,
-    "title": "Keeps the facts (not a skill rule)",
-    "text": (
-        "The text keeps every fact, number, and caveat that the task asks for or "
-        "that the reader needs, and it adds no unsupported claims."
-    ),
-    "needs_history": False,
-}
+VERSIONS = ("baseline", "previous", "skill")
 
 
-class Verdict(BaseModel):
+class Violation(BaseModel):
+    quote: str
     reason: str
-    winner: Literal["a", "b", "tie"]
+
+
+class Violations(BaseModel):
+    violations: list[Violation]
 
 
 class Usage:
@@ -108,24 +107,20 @@ class Usage:
         )
 
 
-def parse_criteria(skill_text: str) -> list[dict]:
-    """Read one rule from each top-level bullet in the skill body."""
+def load_checks(skill_text: str) -> list[dict]:
+    """Load one check per top-level bullet in the skill, and insist they match."""
     body = re.sub(r"\A---\n.*?\n---\n", "", skill_text, flags=re.DOTALL)
     rules = [
         re.sub(r"\s+", " ", match).strip()
         for match in re.findall(r"^- (.+(?:\n  .+)*)", body, re.MULTILINE)
     ]
-    if not rules:
-        raise RuntimeError("No rules found. Each rule must be a top-level '- ' bullet.")
-    return [
-        {
-            "id": number,
-            "title": re.split(r"(?<=[.!?])\s", rule, maxsplit=1)[0],
-            "text": rule,
-            "needs_history": "original words" in rule,
-        }
-        for number, rule in enumerate(rules, start=1)
-    ]
+    checks = json.loads(CHECKS.read_text())
+    if not rules or [check["rule"] for check in checks] != rules:
+        raise SystemExit(
+            f"checks.json must have one check per bullet in SKILL.md, in the same "
+            f"words and order ({len(checks)} checks, {len(rules)} bullets)."
+        )
+    return [{"id": number, **check} for number, check in enumerate(checks, start=1)]
 
 
 def load_dataset(
@@ -205,7 +200,7 @@ def call(client, usage: Usage, slots, model: str, effort: str, system: str,
         raise RuntimeError(f"{model} stopped with {response.stop_reason}")
     if schema is not None:
         if response.parsed_output is None:
-            raise RuntimeError(f"{model} returned no verdict")
+            raise RuntimeError(f"{model} returned no result")
         return response.parsed_output
     text = "".join(b.text for b in response.content if b.type == "text").strip()
     if not text:
@@ -213,81 +208,59 @@ def call(client, usage: Usage, slots, model: str, effort: str, system: str,
     return text
 
 
-def judge_criterion(ask, criterion: dict, item: dict, opponent: str,
-                    skill_text: str, other_text: str, user_messages: str) -> dict:
-    # Hide which text is which. The seed makes the order repeatable.
-    seed = f"{item['id']}:{opponent}:{criterion['id']}"
-    skill_is_a = random.Random(seed).random() < 0.5
-    text_a, text_b = (skill_text, other_text) if skill_is_a else (other_text, skill_text)
+def normalize(text: str) -> str:
+    """Drop markdown marks, quote styles, and spacing so quotes can be matched."""
+    text = text.translate(str.maketrans("\u2018\u2019\u201c\u201d", "\'\'\"\""))
+    return re.sub(r"\s+", " ", re.sub(r"[*_`#|]", "", text)).strip().lower()
+
+
+def quote_found(quote: str, text: str) -> bool:
+    parts = [normalize(p).strip(" .,;:") for p in re.split(r"\.\.\.|\u2026|\n", quote)]
+    parts = [part for part in parts if part]
+    return bool(parts) and all(part in normalize(text) for part in parts)
+
+
+def run_check(ask, check: dict, item: dict, text: str, user_messages: str) -> dict:
     earlier = ""
-    if criterion["needs_history"] and user_messages:
+    if "original words" in check["rule"] and user_messages:
         earlier = f"<earlier_user_messages>\n{user_messages}\n</earlier_user_messages>\n\n"
     prompt = (
         f"{earlier}<task_prompt>\n{item['prompt']}\n</task_prompt>\n\n"
-        f"<text_a>\n{text_a}\n</text_a>\n\n<text_b>\n{text_b}\n</text_b>\n\n"
-        f"<writing_rule>\n{criterion['text']}\n</writing_rule>"
+        f"<text>\n{text}\n</text>\n\n<rule>\n{check['rule']}\n</rule>\n\n"
+        f"<violation>\n{check['violation']}\n</violation>\n\n"
+        f"<not_a_violation>\n{check['not_a_violation']}\n</not_a_violation>"
     )
-    row = {"id": criterion["id"], "title": criterion["title"],
-           "a_is": "skill" if skill_is_a else opponent}
     for attempt in range(2):
         try:
-            verdict = ask(prompt)
+            found = [v.model_dump() for v in ask(prompt).violations]
             break
         except (RuntimeError, ValidationError) as exc:
             if attempt == 1:
-                return {**row, "winner": None, "skill_better": None,
-                        "error": str(exc), "reason": f"Judge error: {exc}"}
-    better = None if verdict.winner == "tie" else (verdict.winner == "a") == skill_is_a
-    return {**row, "winner": verdict.winner, "skill_better": better,
-            "reason": verdict.reason.strip()}
-
-
-def tally(rows: list[dict]) -> dict:
-    facts = next((r for r in rows if r["id"] == FACTS_CHECK["id"]), None)
-    rules = [r for r in rows if r["id"] != FACTS_CHECK["id"]]
-    wins = sum(r["skill_better"] is True for r in rules)
-    losses = sum(r["skill_better"] is False for r in rules)
-    errors = sum("error" in r for r in rows)
+                return {"id": check["id"], "error": str(exc), "violations": [],
+                        "dropped": []}
     return {
-        "skill_better": None if wins == losses else wins > losses,
-        "skill_criteria_wins": wins,
-        "baseline_criteria_wins": losses,
-        "criteria_ties": len(rules) - wins - losses - sum("error" in r for r in rules),
-        "judge_errors": errors,
-        "facts": facts,
-        "criteria": rules,
+        "id": check["id"],
+        "violations": [v for v in found if quote_found(v["quote"], text)],
+        "dropped": [v for v in found if not quote_found(v["quote"], text)],
     }
 
 
 def run_one_item(item: dict, ctx: dict) -> dict:
     path = ctx["out"] / f"{item['id']}.json"
-    if path.exists():
-        saved = json.loads(path.read_text())
-        if saved.get("run_key") == ctx["run_key"] and saved.get("complete"):
-            print(f"reuse {item['id']}", flush=True)
-            return saved
+    saved = json.loads(path.read_text()) if path.exists() else {}
+    if saved.get("write_key") != ctx["write_key"]:
+        saved = {}
+    if saved.get("check_key") == ctx["check_key"] and saved.get("complete"):
+        print(f"reuse {item['id']}", flush=True)
+        return saved
 
-    messages = build_messages(item)
-    # The history stops before the task prompt, which the judge sees on its own.
-    user_messages = "\n\n".join(
-        m["content"] for m in load_history_messages(item) if m["role"] == "user"
-    )
-    with ThreadPoolExecutor(max_workers=3) as pool:
-        writing = {name: pool.submit(ctx["write"], system, messages)
-                   for name, system in ctx["systems"].items()}
-        texts = {name: future.result() for name, future in writing.items()}
-
-    checks = [*ctx["criteria"], FACTS_CHECK]
-    with ThreadPoolExecutor(max_workers=2 * len(checks)) as pool:
-        judging = {
-            name: [pool.submit(judge_criterion, ctx["judge"], check, item, name,
-                               texts["skill"], texts[name], user_messages)
-                   for check in checks]
-            for name in ("baseline", "previous")
-        }
-        verdicts = {name: tally([f.result() for f in futures])
-                    for name, futures in judging.items()}
-
+    texts = saved.get("texts")
+    if not texts:
+        messages = build_messages(item)
+        with ThreadPoolExecutor(max_workers=len(VERSIONS)) as pool:
+            writing = {name: pool.submit(ctx["write"], ctx["systems"][name], messages)
+                       for name in VERSIONS}
+            texts = {name: future.result() for name, future in writing.items()}
     row = {
         "id": item["id"],
         "category": item.get("category", ""),
@@ -295,64 +268,81 @@ def run_one_item(item: dict, ctx: dict) -> dict:
         "history_file": item.get("history_file"),
         "model": ctx["model"],
         "judge_model": ctx["judge_model"],
-        "run_key": ctx["run_key"],
-        "complete": not any(v["judge_errors"] for v in verdicts.values()),
-        "baseline": texts["baseline"],
-        "previous": texts["previous"],
-        "with_skill": texts["skill"],
+        "write_key": ctx["write_key"],
+        "texts": texts,
         "words": {name: len(text.split()) for name, text in texts.items()},
-        "judgment": verdicts["baseline"],
-        "judgment_vs_previous": verdicts["previous"],
     }
+    # Save the texts first, so a failed check never costs a rewrite.
     path.write_text(json.dumps(row, indent=2) + "\n")
-    print(f"done {item['id']} " + " ".join(
-        f"vs_{name}={v['skill_criteria_wins']}-{v['baseline_criteria_wins']}-"
-        f"{v['criteria_ties']}" for name, v in verdicts.items()), flush=True)
+
+    # The history stops before the task prompt, which the judge sees on its own.
+    user_messages = "\n\n".join(
+        m["content"] for m in load_history_messages(item) if m["role"] == "user"
+    )
+    with ThreadPoolExecutor(max_workers=len(VERSIONS) * len(ctx["checks"])) as pool:
+        running = {
+            name: [pool.submit(run_check, ctx["judge"], check, item, texts[name],
+                               user_messages) for check in ctx["checks"]]
+            for name in VERSIONS
+        }
+        row["checks"] = {name: [f.result() for f in futures]
+                         for name, futures in running.items()}
+    row["check_key"] = ctx["check_key"]
+    row["complete"] = not any(
+        "error" in result for results in row["checks"].values() for result in results
+    )
+    path.write_text(json.dumps(row, indent=2) + "\n")
+    print(f"done {item['id']} violations: " + ", ".join(
+        f"{name} {sum(len(c['violations']) for c in row['checks'][name])}"
+        for name in VERSIONS), flush=True)
     return row
 
 
-def summarize(rows: list[dict], key: str) -> dict:
-    judged = [r[key] for r in rows if key in r]
-    by_rule: dict[int, dict] = {}
-    facts = {"skill_wins": 0, "other_wins": 0, "ties": 0}
-
-    def count(bucket: dict, verdict: dict) -> None:
-        if "error" in verdict:
-            return
-        name = {True: "skill_wins", False: "other_wins", None: "ties"}
-        bucket[name[verdict["skill_better"]]] += 1
-
-    for judgment in judged:
-        for verdict in judgment["criteria"]:
-            count(by_rule.setdefault(verdict["id"], {
-                "title": verdict["title"], "skill_wins": 0, "other_wins": 0, "ties": 0,
-            }), verdict)
-        count(facts, judgment["facts"])
+def summarize(rows: list[dict], checks: list[dict]) -> dict:
+    """For each check and version, count violations and texts with none."""
+    by_check = []
+    for index, check in enumerate(checks):
+        counts = {}
+        for name in VERSIONS:
+            results = [row["checks"][name][index] for row in rows]
+            counts[name] = {
+                "violations": sum(len(r["violations"]) for r in results),
+                "clean_texts": sum(
+                    not r["violations"] and "error" not in r for r in results),
+                "dropped": sum(len(r["dropped"]) for r in results),
+                "errors": sum("error" in r for r in results),
+            }
+        by_check.append({"id": check["id"], "name": check["name"], **counts})
     return {
-        "tasks_won": sum(j["skill_better"] is True for j in judged),
-        "tasks_lost": sum(j["skill_better"] is False for j in judged),
-        "tasks_tied": sum(j["skill_better"] is None for j in judged),
-        "judge_errors": sum(j["judge_errors"] for j in judged),
-        "facts": facts,
-        "by_rule": by_rule,
+        "n": len(rows),
+        "by_check": by_check,
+        "mean_words": {
+            name: round(sum(row["words"][name] for row in rows) / len(rows))
+            for name in VERSIONS
+        } if rows else {},
     }
 
 
 def print_report(summary: dict) -> None:
-    for name in ("baseline", "previous"):
-        s = summary[f"vs_{name}"]
-        print(f"\nCurrent skill vs {name}: won {s['tasks_won']}, lost {s['tasks_lost']}, "
-              f"tied {s['tasks_tied']} tasks; {s['judge_errors']} judge errors")
-        for rule_id, r in sorted(s["by_rule"].items()):
-            print(f"  {r['skill_wins']:>3} / {r['other_wins']:>3} / {r['ties']:>3}  "
-                  f"{rule_id}. {r['title'][:80]}")
-        f = s["facts"]
-        print(f"  {f['skill_wins']:>3} / {f['other_wins']:>3} / {f['ties']:>3}  "
-              f"{FACTS_CHECK['title']}")
-    print(f"\nMean words: {summary['mean_words']}")
-    cost = summary["cost_usd"]
+    print(f"\nViolations over {summary['n']} texts per version (texts with none)")
+    print(f"{'':<30}" + "".join(f"{name:>14}" for name in VERSIONS))
+    for row in summary["by_check"]:
+        cells = "".join(
+            f"{row[name]['violations']:>9} ({row[name]['clean_texts']})" + " "
+            for name in VERSIONS)
+        print(f"{row['id']:>2}. {row['name']:<26}{cells}")
+    dropped = sum(row[name]["dropped"] for row in summary["by_check"] for name in VERSIONS)
+    errors = sum(row[name]["errors"] for row in summary["by_check"] for name in VERSIONS)
+    print(f"\nThrown out because the quote was not in the text: {dropped}. "
+          f"Failed checks: {errors}.")
+    print(f"Mean words: {summary['mean_words']}")
     print(f"Tokens: {summary['usage']}")
+    cost = summary["cost_usd"]
     print("Cost of this run: " + ("unknown price" if cost is None else f"${cost:.2f}"))
+
+
+def key_of(*parts) -> str:
+    return hashlib.sha256(json.dumps(parts).encode()).hexdigest()[:16]
 
 
 def main() -> int:
@@ -379,7 +369,7 @@ def main() -> int:
     client = anthropic.Anthropic(max_retries=6)
     skill_text = SKILL.read_text()
     previous_text = PREVIOUS_SKILL.read_text()
-    criteria = parse_criteria(skill_text)
+    checks = load_checks(skill_text)
     systems = {
         "baseline": BASELINE_SYSTEM,
         **{
@@ -392,21 +382,20 @@ def main() -> int:
     slots = threading.Semaphore(max(1, args.concurrency))
     ctx = {
         "out": args.out,
-        "criteria": criteria,
+        "checks": checks,
         "systems": systems,
         "model": args.model,
         "judge_model": args.judge_model,
-        "run_key": hashlib.sha256(json.dumps(
-            [systems, JUDGE_SYSTEM, FACTS_CHECK, args.model, args.judge_model, args.effort]
-        ).encode()).hexdigest()[:16],
+        "write_key": key_of(systems, args.model, args.effort),
+        "check_key": key_of(JUDGE_SYSTEM, checks, args.judge_model, args.effort),
         "write": lambda system, messages: call(
             client, usage, slots, args.model, args.effort, system, messages),
         "judge": lambda prompt: call(
             client, usage, slots, args.judge_model, args.effort, JUDGE_SYSTEM,
-            [{"role": "user", "content": prompt}], Verdict),
+            [{"role": "user", "content": prompt}], Violations),
     }
     args.out.mkdir(parents=True, exist_ok=True)
-    print(f"Running {len(items)} tasks on {len(criteria)} rules, "
+    print(f"Running {len(items)} tasks with {len(checks)} checks per text, "
           f"model={args.model} judge={args.judge_model} effort={args.effort}", flush=True)
 
     rows, failed = [], {}
@@ -426,14 +415,8 @@ def main() -> int:
         "model": args.model,
         "judge_model": args.judge_model,
         "effort": args.effort,
-        "n": len(rows),
         "failed": failed,
-        "vs_baseline": summarize(rows, "judgment"),
-        "vs_previous": summarize(rows, "judgment_vs_previous"),
-        "mean_words": {
-            name: round(sum(r["words"][name] for r in rows) / len(rows))
-            for name in ("baseline", "previous", "skill")
-        } if rows else {},
+        **summarize(rows, checks),
         "usage": usage.by_model,
         "cost_usd": usage.cost(),
     }

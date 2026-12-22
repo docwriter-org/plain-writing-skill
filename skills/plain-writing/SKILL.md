@@ -3,10 +3,7 @@ name: plain-writing
 description: >-
   My writing rules. Use this whenever you draft or revise any prose for me,
   such as documents, Notion pages, reports, summaries, README files, research
-  notes, proposals, slide text, emails, or commit and PR descriptions. Also use
-  it whenever I ask to simplify, clean up, tighten, reword, or make writing
-  clearer or easier to read. Do not apply it to code itself, only to the words
-  around it.
+  notes, proposals, slide text, emails, or commit and PR descriptions.
 ---
 
 # Plain writing

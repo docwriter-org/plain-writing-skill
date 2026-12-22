@@ -8,6 +8,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 DATASET = ROOT / "dataset.jsonl"
+CHECKS = ROOT / "checks.json"
+VERSIONS = ("baseline", "previous", "skill")
 README = ROOT / "README.md"
 OUTPUTS = ROOT / "outputs"
 RESULT_DIRS = (OUTPUTS / "all",)
@@ -53,7 +55,7 @@ def load_results() -> dict[str, dict]:
             continue
         for path in sorted(out_dir.glob("[0-9][0-9].json")):
             row = load_json(path)
-            if row and row.get("id"):
+            if row and row.get("complete"):
                 results[row["id"]] = row
     return results
 
@@ -73,124 +75,8 @@ def excerpt(text: str, limit: int | None = EXCERPT_CHARS) -> str:
     return text[:limit].rstrip() + "\n\n[...]"
 
 
-def pct(value: float | None) -> str:
-    if value is None:
-        return "n/a"
-    return f"{value * 100:.0f}%"
-
-
-def summarize(rows: list[dict]) -> dict:
-    """Summarize each row's `judgment`, which compares the skill with no skill."""
-    wins = sum(1 for r in rows if r.get("judgment", {}).get("skill_better") is True)
-    losses = sum(1 for r in rows if r.get("judgment", {}).get("skill_better") is False)
-    errors = sum(1 for r in rows if "error" in r)
-    ties = len(rows) - wins - losses
-    criterion_skill = sum(
-        r.get("judgment", {}).get("skill_criteria_wins", 0) for r in rows
-    )
-    criterion_baseline = sum(
-        r.get("judgment", {}).get("baseline_criteria_wins", 0) for r in rows
-    )
-    criterion_ties = sum(r.get("judgment", {}).get("criteria_ties", 0) for r in rows)
-    models = {(r.get("model"), r.get("judge_model")) for r in rows}
-    model = "?"
-    judge = "?"
-    if len(models) == 1:
-        only = next(iter(models))
-        model = only[0] or "?"
-        judge = only[1] or "?"
-    elif rows:
-        # Item files do not store model; fall back to a sibling summary.
-        model = rows[0].get("model") or "?"
-        judge = rows[0].get("judge_model") or "?"
-    return {
-        "n": len(rows),
-        "skill_wins": wins,
-        "baseline_wins": losses,
-        "ties": ties,
-        "errors": errors,
-        "skill_win_rate_among_decisive": (
-            wins / (wins + losses) if (wins + losses) else None
-        ),
-        "criterion_skill_wins": criterion_skill,
-        "criterion_baseline_wins": criterion_baseline,
-        "criterion_ties": criterion_ties,
-        "criterion_skill_win_rate_among_decisive": (
-            criterion_skill / (criterion_skill + criterion_baseline)
-            if (criterion_skill + criterion_baseline)
-            else None
-        ),
-        "model": model,
-        "judge_model": judge,
-        "by_criterion": summarize_criteria(rows),
-    }
-
-
-def summarize_criteria(rows: list[dict]) -> dict:
-    by_id: dict[int, dict] = {}
-    for row in rows:
-        for crit in row.get("judgment", {}).get("criteria") or []:
-            cid = crit.get("id")
-            if cid is None:
-                continue
-            bucket = by_id.setdefault(
-                cid,
-                {
-                    "id": cid,
-                    "title": crit.get("title") or str(cid),
-                    "skill_wins": 0,
-                    "baseline_wins": 0,
-                    "ties": 0,
-                },
-            )
-            if crit.get("title"):
-                bucket["title"] = crit["title"]
-            if crit.get("skill_better") is True:
-                bucket["skill_wins"] += 1
-            elif crit.get("skill_better") is False:
-                bucket["baseline_wins"] += 1
-            else:
-                bucket["ties"] += 1
-    return {
-        str(cid): {
-            **bucket,
-            "skill_win_rate_among_decisive": (
-                bucket["skill_wins"] / (bucket["skill_wins"] + bucket["baseline_wins"])
-                if (bucket["skill_wins"] + bucket["baseline_wins"])
-                else None
-            ),
-        }
-        for cid, bucket in sorted(by_id.items())
-    }
-
-
-def attach_models(summary: dict, result_dirs: tuple[Path, ...]) -> dict:
-    if summary.get("model") not in (None, "?"):
-        return summary
-    for out_dir in reversed(result_dirs):
-        sibling = load_json(out_dir / "summary.json")
-        if sibling and sibling.get("model"):
-            summary["model"] = sibling.get("model", "?")
-            summary["judge_model"] = sibling.get("judge_model", "?")
-            return summary
-    return summary
-
-
-def previous_table(rows: list[dict]) -> str:
-    summary = summarize([{**r, "judgment": r["judgment_vs_previous"]} for r in rows])
-    table = [["All rules, by task", summary["skill_wins"], summary["baseline_wins"],
-              summary["ties"]]]
-    for bucket in summary["by_criterion"].values():
-        table.append([f"{bucket['id']}. {bucket['title']}", bucket["skill_wins"],
-                      bucket["baseline_wins"], bucket["ties"]])
-    for name, key in (("no skill", "judgment"), ("previous", "judgment_vs_previous")):
-        facts = [r[key]["facts"] for r in rows if "error" not in r[key]["facts"]]
-        table.append([f"Keeps the facts, vs {name}",
-                      sum(f["skill_better"] is True for f in facts),
-                      sum(f["skill_better"] is False for f in facts),
-                      sum(f["skill_better"] is None for f in facts)])
-    return html_table(["Check", "Current", "Other", "Tie"],
-                      [[str(cell) for cell in row] for row in table])
+def violations(row: dict, name: str) -> int:
+    return sum(len(check["violations"]) for check in row["checks"][name])
 
 
 def html_table(headers: list[str], rows: list[list[str]]) -> str:
@@ -205,74 +91,16 @@ def html_table(headers: list[str], rows: list[list[str]]) -> str:
     return "\n".join(lines)
 
 
-def summary_table(summary: dict) -> str:
-    return html_table(
-        ["Metric", "Result"],
-        [
-            ["Writing tasks", str(summary.get("n", 0))],
-            [
-                "Skill / baseline / tie",
-                f"{summary.get('skill_wins', 0)} / {summary.get('baseline_wins', 0)} / {summary.get('ties', 0)}",
-            ],
-            [
-                "Win rate among decisive tasks",
-                pct(summary.get("skill_win_rate_among_decisive")),
-            ],
-            [
-                "Rule skill / baseline / tie",
-                f"{summary.get('criterion_skill_wins', 0)} / {summary.get('criterion_baseline_wins', 0)} / {summary.get('criterion_ties', 0)}",
-            ],
-            [
-                "Rule win rate among decisive",
-                pct(summary.get("criterion_skill_win_rate_among_decisive")),
-            ],
-            ["Errors", str(summary.get("errors", 0))],
-            [
-                "Rewriter / judge",
-                f"{summary.get('model', '?')} / {summary.get('judge_model', '?')}",
-            ],
-        ],
-    )
-
-
-def criterion_rows(summary: dict, limit: int = 8) -> str:
-    by_c = summary.get("by_criterion") or {}
-    rows = []
-    for bucket in by_c.values():
-        decisive = bucket.get("skill_wins", 0) + bucket.get("baseline_wins", 0)
-        if not decisive:
-            continue
-        rows.append(
-            (
-                bucket.get("skill_win_rate_among_decisive") or 0,
-                bucket.get("id"),
-                bucket.get("title"),
-                bucket.get("skill_wins", 0),
-                bucket.get("baseline_wins", 0),
-                bucket.get("ties", 0),
-            )
-        )
-    rows.sort(key=lambda r: (-(r[3] - r[4]), -r[3], r[1]))
-
-    def rule_table(selected: list) -> str:
-        return html_table(
-            ["Rule", "Skill / baseline / tie"],
-            [
-                [
-                    f"{cid}. {title}",
-                    f"{sw} / {bw} / {ties} ({pct(rate)})",
-                ]
-                for rate, cid, title, sw, bw, ties in selected
-            ],
-        )
-
-    parts = [rule_table(rows[:limit])]
-    losses = [r for r in rows if r[4] > r[3]]
-    if losses:
-        parts.extend(
-            ["", "Rules where the baseline won more often:", "", rule_table(losses[:5])]
-        )
-    return "\n".join(parts)
+def results_table(rows: list[dict]) -> str:
+    names = [check["name"] for check in json.loads(CHECKS.read_text())]
+    table = []
+    for index, name in enumerate(names):
+        cells = [f"{index + 1}. {name}"]
+        for version in VERSIONS:
+            found = [len(row["checks"][version][index]["violations"]) for row in rows]
+            cells.append(f"{sum(found)} ({found.count(0)})")
+        table.append(cells)
+    return html_table(["Check", "No skill", "Previous skill", "Current skill"], table)
 
 
 def html_escape(text: str) -> str:
@@ -361,7 +189,6 @@ def examples_group_table(
             continue
         item = dataset.get(item_id) or {}
         title = sample_title(item_id, item)
-        judgment = row.get("judgment") or {}
         _kind, source = sample_input(item, row)
         lines.extend(
             [
@@ -369,15 +196,14 @@ def examples_group_table(
                 '<td colspan="3">',
                 f"<strong>{html_escape(label)}</strong>, task {item_id}, ",
                 f"<code>{html_escape(title)}</code>. ",
-                f"The skill won {judgment.get('skill_criteria_wins')} rules, "
-                f"the baseline won {judgment.get('baseline_criteria_wins')}, "
-                f"and {judgment.get('criteria_ties')} were ties.",
+                f"Violations: {violations(row, 'baseline')} with no skill, "
+                f"{violations(row, 'skill')} with the skill.",
                 "</td>",
                 "</tr>",
                 "<tr>",
                 table_cell(source),
-                table_cell(row.get("baseline") or ""),
-                table_cell(row.get("with_skill") or ""),
+                table_cell(row["texts"]["baseline"]),
+                table_cell(row["texts"]["skill"]),
                 "</tr>",
             ]
         )
@@ -428,7 +254,6 @@ def main() -> None:
     dataset = load_dataset()
     results = load_results()
     rows = [results[i] for i in dataset if i in results]
-    overall = attach_models(summarize(rows), RESULT_DIRS) if rows else None
 
     parts = [
         "# Plain-writing evals",
@@ -472,14 +297,11 @@ def main() -> None:
         "",
         "### How it is judged",
         "",
-        "For each writing task, we compare the current skill's text with each of the",
-        "other two texts on every rule in `SKILL.md`. The judge does not know which",
-        "text used the skill. The skill wins that task if it wins more rules. We also",
-        "add up those rule wins across tasks. For the rule about the user's original",
-        "words, the judge also sees the earlier user messages.",
-        "",
-        "The judge also checks which text keeps the facts. The facts check is not a",
-        "skill rule, so it is reported on its own.",
+        "The judge runs one check per bullet in `SKILL.md`, on one text at a time,",
+        "and it does not know which version wrote the text. `checks.json` says what",
+        "counts as a violation of each bullet. The judge lists every violation with an",
+        "exact quote, and a quote that is not in the text is thrown out. For the bullet",
+        "about the user's original words, the judge also sees the earlier user messages.",
         "",
         "The default rewriter and judge are `claude-opus-5-6`. Override them with",
         "`--model` and `--judge-model`.",
@@ -500,7 +322,7 @@ def main() -> None:
         "",
     ]
 
-    if overall:
+    if rows:
         missing = [i for i in dataset if i not in results]
         parts.extend(
             [
@@ -508,15 +330,12 @@ def main() -> None:
                 "",
                 f"Combined from `{len(results)}` of `{len(dataset)}` writing tasks.",
                 "",
-                summary_table(overall),
+                f"Writer: `{rows[0]['model']}`. Judge: `{rows[0]['judge_model']}`.",
                 "",
-                "### Rules with the largest gap",
+                "Each cell is the number of violations found, then the number of texts",
+                "with none in parentheses.",
                 "",
-                criterion_rows(overall),
-                "",
-                "### Current skill against the previous skill",
-                "",
-                previous_table(rows),
+                results_table(rows),
                 "",
             ]
         )

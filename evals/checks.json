@@ -1,0 +1,68 @@
+[
+  {
+    "name": "model of the reader",
+    "rule": "Have a model of the user / person who asked the question. Start with what they want to know or do, and build on what they already know. Present enough information to understand from scratch: give all the context needed, based on what the reader knows in your model of the reader.",
+    "violation": "The opening does not give what the reader wants to know or do. The text mentions a person, event, system, or earlier decision that the reader needs explained and would not know. The text explains something the reader clearly already knows.",
+    "not_a_violation": "A detail that is left out but that the reader can do without. Length or style."
+  },
+  {
+    "name": "subject and verb first",
+    "rule": "The main subject and verb of every sentence should be in the beginning of the sentence. Use tenses consistent with your model of the person who asked the question.",
+    "violation": "A sentence that puts a clause (e.g., 'If the job fails,' or 'As the work nears completion,') or a phrase of more than four words before its main subject. A sentence that separates its main subject from its verb with a long clause. A tense that does not fit the reader's point in time.",
+    "not_a_violation": "Headings, labels, and list items that are not full sentences. Commands, where the verb comes first. A short opening of up to four words, e.g., 'By late April,'."
+  },
+  {
+    "name": "no demonstratives",
+    "rule": "Don't use demonstrative pronouns (this, these, that, those).",
+    "violation": "Any use of 'this', 'these', 'that', or 'those' that points at something, alone ('This prevents') or before a noun ('these rules').",
+    "not_a_violation": "'That' as a conjunction ('says that') or a relative pronoun ('the tool that runs'). Words inside a quotation from the source."
+  },
+  {
+    "name": "sentences connect",
+    "rule": "Each sentence should lead into the next sentence. Make sure sentences flow from one to the next / connect.",
+    "violation": "A sentence whose topic does not come from the sentence before it, so the reader has to work out the connection. Quote the sentence that fails to connect.",
+    "not_a_violation": "The first sentence after a heading. Separate items in a list or table. A sentence that connects by meaning but has no connecting word: words such as 'First' or 'Moreover' are not required and earn no credit."
+  },
+  {
+    "name": "known or defined words",
+    "rule": "Every word or phrase you say should be in the dictionary or a common technical term (Simplified Technical English). Define new or ambiguous terms inline when you first introduce them.",
+    "violation": "A word or phrase that is neither in a standard dictionary nor a common technical term, e.g., an invented label. A new or ambiguous term that is not defined where it first appears.",
+    "not_a_violation": "Names of products, people, files, functions, and fields. Terms the intended reader plainly uses."
+  },
+  {
+    "name": "one term per concept",
+    "rule": "Use consistent terminology (don't use 2 different words for the same concept).",
+    "violation": "A second word or phrase for a thing or action the text already named differently, e.g., 'schema' and later 'structure'. Quote the second term and name the first in the reason.",
+    "not_a_violation": "A pronoun or a shortened form of the same term. Two words for two different things. Words inside a quotation from the source."
+  },
+  {
+    "name": "concise",
+    "rule": "Be as concise as possible. For every sentence / phrase you write, double check that you really need it and that it adds new information, else delete it.",
+    "violation": "A sentence or phrase that repeats information already given, or that could be deleted without the reader losing anything they need.",
+    "not_a_violation": "A definition or context that the reader needs. A repeated term used to avoid a pronoun."
+  },
+  {
+    "name": "user's original words",
+    "rule": "Use my original words as much as possible, including text I sent in previous messages.",
+    "violation": "A place where the writer replaced the user's own word or phrase with a different one that is no clearer. Changed wording inside quotation marks that presents itself as an exact quotation. Name the user's original wording in the reason.",
+    "not_a_violation": "Wording the task itself asks to change, e.g., hype, jargon, or old-fashioned English outside quotation marks. New information the user did not word. Small differences in grammar or number format."
+  },
+  {
+    "name": "no lists of three",
+    "rule": "Don't use lists of three.",
+    "violation": "Exactly three parallel items in one sentence, a bullet or numbered list with exactly three items, or three parallel sentences in a row. Quote the three items, or the first item of a bullet list.",
+    "not_a_violation": "Lists of two, or of four or more. Table rows. Words inside a quotation from the source."
+  },
+  {
+    "name": "no negative contrast",
+    "rule": "Don't use negative contrast (\"not X, it's Y\" or \"Y, not X\").",
+    "violation": "A sentence that sets up a point by denying another one, e.g., 'not X, it's Y', 'Y, not X', 'not just X', or 'X instead of Y' used for effect.",
+    "not_a_violation": "Plain negation that states a fact, e.g., 'The test did not run' or 'hours instead of weeks'."
+  },
+  {
+    "name": "no opening with a count",
+    "rule": "Don't open with a count (\"Three things to know...\").",
+    "violation": "A sentence, heading, or list introduction that announces how many points follow, e.g., 'Three things to know' or 'The guidelines cover four things'.",
+    "not_a_violation": "A number that is itself a fact, e.g., 'all 89 checks pass'."
+  }
+]
