@@ -19,6 +19,7 @@ description: >-
 - Don't use lists of three.
 - Don't use negative contrast ("not X, it's Y" or "Y, not X").
 - Don't open with a count ("Three things to know...").
+- Never use the word "own".
 
 ## After writing
 

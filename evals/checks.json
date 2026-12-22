@@ -64,5 +64,11 @@
     "rule": "Don't open with a count (\"Three things to know...\").",
     "violation": "A sentence, heading, or list introduction that announces how many points follow, e.g., 'Three things to know' or 'The guidelines cover four things'.",
     "not_a_violation": "A number that is itself a fact, e.g., 'all 89 checks pass'."
+  },
+  {
+    "name": "no \"own\"",
+    "rule": "Never use the word \"own\".",
+    "violation": "Any use of the word 'own', e.g., 'its own definition'.",
+    "not_a_violation": "Other words that contain the letters, e.g., 'owner' or 'known'. Words inside a quotation from the source."
   }
 ]
