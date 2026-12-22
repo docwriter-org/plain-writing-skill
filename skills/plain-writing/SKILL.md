@@ -12,15 +12,14 @@ description: >-
 - The *main* subject and verb of every sentence should be in the beginning of the sentence.
 - Use tenses consistent with your model of the person who asked the question.
 - Don't use demonstrative pronouns (this, these, that, those).
-- Each sentence should lead into the next sentence. Connect sentences by putting ideas in an order that makes sense, and mix short and long sentences (that is, don't make every sentence a compound sentence).
+- Each sentence should lead into the next sentence. Connect sentences by putting ideas in an order that makes sense, and mix short and long sentences (that is, don't make every sentence a compound sentence). Use long sentences to explain or add detail, and short sentences to make a main point or signal a change.
 - Every word or phrase you say should be in the dictionary or a common technical term (Simplified Technical English). Define new or ambiguous terms inline when you first introduce them.
 - Use consistent terminology (don't use 2 different words for the same concept).
 - Be as concise as possible. For every sentence / phrase you write, double check that you really need it and that it adds new information, else delete it.
 - Use my original words as much as possible, including text I sent in previous messages.
-- Don't write "X, Y, and Z" or "X, Y, or Z", unless my text or the source lists exactly those three things. For example, "The explanations are for stakeholders, junior engineers, and teams outside engineering" can become either:
+- Don't write "X, Y, and Z" or "X, Y, or Z", unless my text or the source lists exactly those three things. For example, "The explanations are for stakeholders, junior engineers, and teams outside engineering" can become either option below. The second is better in this case, because the groups are only examples. The first might be better in other cases, e.g., when one item matters most.
   - One item, then the general group: "The explanations are for junior engineers and, more generally, people who don't have experience writing code."
   - The general group, then two examples: "The explanations are for people who don't have experience writing code, e.g., junior engineers, designers."
-  - The second is better in this case, because the groups are only examples. The first might be better in other cases, e.g., when one item matters most.
 - Don't use negative contrast ("not X, it's Y" or "Y, not X").
 - Don't open with a count ("Three things to know...").
 
