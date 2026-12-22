@@ -43,7 +43,7 @@
   },
   {
     "name": "concise",
-    "rule": "Be as concise as possible. For every sentence / phrase you write, double check that you really need it and that it adds new information, else delete it.",
+    "rule": "Be ultra concise, as concise as possible. For every sentence / phrase you write, double check that you really need it and that it adds new information, else delete it.",
     "violation": "A sentence or phrase that repeats information already given, or that could be deleted without the reader losing anything they need.",
     "not_a_violation": "A definition or context that the reader needs. A repeated term used to avoid a pronoun."
   },

@@ -15,7 +15,7 @@ description: >-
 - Each sentence should lead into the next sentence. Connect sentences by putting ideas in an order that makes sense, and mix short and long sentences (that is, don't make every sentence a compound sentence). Use long sentences to explain or add detail, and short sentences to make a main point or signal a change.
 - Every word or phrase you say should be in the dictionary or a common technical term (Simplified Technical English). Define new or ambiguous terms inline when you first introduce them.
 - Use consistent terminology (don't use 2 different words for the same concept).
-- Be as concise as possible. For every sentence / phrase you write, double check that you really need it and that it adds new information, else delete it.
+- Be ultra concise, as concise as possible. For every sentence / phrase you write, double check that you really need it and that it adds new information, else delete it.
 - Use my original words as much as possible, including text I sent in previous messages.
 - Don't write "X, Y, and Z" or "X, Y, or Z", unless my text or the source lists exactly those three things. For example, "The explanations are for stakeholders, junior engineers, and teams outside engineering" can become either:
   - One item, then the general group: "The explanations are for junior engineers and, more generally, people who don't have experience writing code."
