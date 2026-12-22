@@ -10,12 +10,7 @@ ROOT = Path(__file__).resolve().parent
 DATASET = ROOT / "dataset.jsonl"
 README = ROOT / "README.md"
 OUTPUTS = ROOT / "outputs"
-RESULT_DIRS = (
-    OUTPUTS / "core",
-    OUTPUTS / "fable_coding",
-    OUTPUTS / "new_rules",
-    OUTPUTS / "all",
-)
+RESULT_DIRS = (OUTPUTS / "all",)
 EXCERPT_CHARS = 900
 # GitHub sizes HTML tables to the longest line. Long paragraphs in the
 # baseline column then stretch the page. Wrap cells so each column stays
@@ -85,6 +80,7 @@ def pct(value: float | None) -> str:
 
 
 def summarize(rows: list[dict]) -> dict:
+    """Summarize each row's `judgment`, which compares the skill with no skill."""
     wins = sum(1 for r in rows if r.get("judgment", {}).get("skill_better") is True)
     losses = sum(1 for r in rows if r.get("judgment", {}).get("skill_better") is False)
     errors = sum(1 for r in rows if "error" in r)
@@ -178,6 +174,23 @@ def attach_models(summary: dict, result_dirs: tuple[Path, ...]) -> dict:
             summary["judge_model"] = sibling.get("judge_model", "?")
             return summary
     return summary
+
+
+def previous_table(rows: list[dict]) -> str:
+    summary = summarize([{**r, "judgment": r["judgment_vs_previous"]} for r in rows])
+    table = [["All rules, by task", summary["skill_wins"], summary["baseline_wins"],
+              summary["ties"]]]
+    for bucket in summary["by_criterion"].values():
+        table.append([f"{bucket['id']}. {bucket['title']}", bucket["skill_wins"],
+                      bucket["baseline_wins"], bucket["ties"]])
+    for name, key in (("no skill", "judgment"), ("previous", "judgment_vs_previous")):
+        facts = [r[key]["facts"] for r in rows if "error" not in r[key]["facts"]]
+        table.append([f"Keeps the facts, vs {name}",
+                      sum(f["skill_better"] is True for f in facts),
+                      sum(f["skill_better"] is False for f in facts),
+                      sum(f["skill_better"] is None for f in facts)])
+    return html_table(["Check", "Current", "Other", "Tie"],
+                      [[str(cell) for cell in row] for row in table])
 
 
 def html_table(headers: list[str], rows: list[list[str]]) -> str:
@@ -422,7 +435,7 @@ def main() -> None:
         "",
         "These evals ask whether giving `SKILL.md` to a writer produces text that",
         "follows the plain-writing rules better than a writer that does not see",
-        "the skill.",
+        "the skill, or that sees the previous version of the skill.",
         "",
         "## Eval procedure",
         "",
@@ -452,14 +465,23 @@ def main() -> None:
         "in the system prompt. The writer is told to follow those rules. It does",
         "not see the baseline output.",
         "",
+        "### Previous skill",
+        "",
+        "The same user messages are sent a third time with `skills/previous.md`, the",
+        "version of the skill before the current one.",
+        "",
         "### How it is judged",
         "",
-        "For each writing task, we compare the two texts on every rule in",
-        "`SKILL.md`. The judge does not know which text used the skill. The skill",
-        "wins that task if it wins more rules. We also add up those rule wins",
-        "across tasks.",
+        "For each writing task, we compare the current skill's text with each of the",
+        "other two texts on every rule in `SKILL.md`. The judge does not know which",
+        "text used the skill. The skill wins that task if it wins more rules. We also",
+        "add up those rule wins across tasks. For the rule about the user's original",
+        "words, the judge also sees the earlier user messages.",
         "",
-        "The default rewriter and judge are `gpt-5.5`. Override them with",
+        "The judge also checks which text keeps the facts. The facts check is not a",
+        "skill rule, so it is reported on its own.",
+        "",
+        "The default rewriter and judge are `claude-opus-5-6`. Override them with",
         "`--model` and `--judge-model`.",
         "",
         "## How to run",
@@ -467,15 +489,14 @@ def main() -> None:
         "```",
         "cd evals",
         "uv sync",
+        "uv run python run_eval.py --ids 05,12,32,50,59 --out outputs/pilot",
         "uv run python run_eval.py --out outputs/all",
-        "uv run python run_eval.py --category fable_coding --out outputs/fable_coding",
-        "uv run python run_eval.py --ids 66,67 --out outputs/new_rules",
         "uv run python write_readme.py",
         "```",
         "",
-        "Put `OPENAI_API_KEY` in a `.env` file at the repo root. Outputs land in",
-        "`outputs/` and are gitignored. `write_readme.py` combines the result",
-        "files from those folders and writes this README.",
+        "Put `ANTHROPIC_API_KEY` in a `.env` file at the repo root. Outputs land in",
+        "`outputs/` and are gitignored. A stopped run reuses its finished tasks.",
+        "`write_readme.py` reads `outputs/all` and writes this README.",
         "",
     ]
 
@@ -492,6 +513,10 @@ def main() -> None:
                 "### Rules with the largest gap",
                 "",
                 criterion_rows(overall),
+                "",
+                "### Current skill against the previous skill",
+                "",
+                previous_table(rows),
                 "",
             ]
         )

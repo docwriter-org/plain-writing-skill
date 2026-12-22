@@ -1,85 +1,131 @@
 #!/usr/bin/env python3
-"""Run a small before/after eval of the plain-writing skill.
+"""Compare the plain-writing skill with no skill and with the previous skill.
+
+Each task is written three times by the same model: with no skill (baseline),
+with the previous skill, and with the current skill. A judge then compares the
+current text with each of the other two on every rule in the current SKILL.md.
 
 Usage:
   cd evals
   uv sync
-  uv run python run_eval.py
-  uv run python run_eval.py --limit 5
-  uv run python run_eval.py --category long_history --limit 1
-  uv run python run_eval.py --category fable_coding
-  uv run python run_eval.py --concurrency 64
+  uv run python run_eval.py --ids 05,12,32,50,59 --out outputs/pilot
+  uv run python run_eval.py --out outputs/all
+
+Finished tasks in --out are reused when the skills, models, and effort match,
+so a stopped run can be started again without paying twice.
 """
 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
-import os
 import random
 import re
 import sys
 import threading
-import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
+from typing import Literal
 
+import anthropic
 from dotenv import load_dotenv
-from openai import OpenAI
-from openai import APIConnectionError, APIStatusError, APITimeoutError, RateLimitError
+from pydantic import BaseModel, ValidationError
 
 ROOT = Path(__file__).resolve().parents[1]
 EVALS = Path(__file__).resolve().parent
 SOURCES = EVALS / "sources"
 DATASET = EVALS / "dataset.jsonl"
 SKILL = ROOT / "skills" / "plain-writing" / "SKILL.md"
-DEFAULT_OUT = EVALS / "outputs"
+PREVIOUS_SKILL = EVALS / "skills" / "previous.md"
+DEFAULT_OUT = EVALS / "outputs" / "all"
 
-DEFAULT_MODEL = "gpt-5.5"
-DEFAULT_JUDGE_MODEL = "gpt-5.5"
-DEFAULT_CONCURRENCY = 64
+DEFAULT_MODEL = "claude-opus-5-6"
+DEFAULT_JUDGE_MODEL = "claude-opus-5-6"
+DEFAULT_EFFORT = "medium"
+DEFAULT_CONCURRENCY = 8
+MAX_TOKENS = 16000  # Includes thinking tokens.
+
+# Dollars per million input and output tokens, for the cost estimate.
+PRICES = {
+    "claude-opus-5-6": (4.0, 20.0),
+    "claude-sonnet-5-6": (2.0, 10.0),
+}
 
 BASELINE_SYSTEM = (
     "You are a helpful writing assistant. Write a clear, complete response. "
     "Return only the requested writing."
 )
 
-JUDGE_SYSTEM_TEMPLATE = """You compare two texts against one writing rule.
+JUDGE_SYSTEM = """You compare two texts against one writing rule.
 
 Judge only this rule. Ignore every other writing preference. If both texts follow
 the rule about equally, return "tie". If one text drops important task content so
 badly that the comparison is unfair, still judge only the writing rule, and prefer
 the text that follows the rule unless both break it equally.
 
-Return ONLY valid JSON with these keys:
-- winner: "a", "b", or "tie"
-- reason: one short sentence
-"""
+In the rule, "you" is the writer and "I", "me", and "my" are the user who gave
+the task. Give one short sentence as the reason, then the winner."""
 
-CRITERION_RE = re.compile(
-    r"^(\d+)\.\s+\*\*(.+?)\*\*\s*(.*?)(?=^\d+\.\s+\*\*|^## |\Z)",
-    re.MULTILINE | re.DOTALL,
-)
+# Reported apart from the rules. "Be as concise as possible" can reward a text
+# for leaving out facts, and no writing rule would catch the loss.
+FACTS_CHECK = {
+    "id": 0,
+    "title": "Keeps the facts (not a skill rule)",
+    "text": (
+        "The text keeps every fact, number, and caveat that the task asks for or "
+        "that the reader needs, and it adds no unsupported claims."
+    ),
+    "needs_history": False,
+}
+
+
+class Verdict(BaseModel):
+    reason: str
+    winner: Literal["a", "b", "tie"]
+
+
+class Usage:
+    """Adds up tokens across threads, by model."""
+
+    def __init__(self) -> None:
+        self.lock = threading.Lock()
+        self.by_model: dict[str, dict[str, int]] = {}
+
+    def add(self, model: str, usage) -> None:
+        with self.lock:
+            row = self.by_model.setdefault(model, {"calls": 0, "input": 0, "output": 0})
+            row["calls"] += 1
+            row["input"] += usage.input_tokens
+            row["output"] += usage.output_tokens
+
+    def cost(self) -> float | None:
+        if any(model not in PRICES for model in self.by_model):
+            return None
+        return sum(
+            (row["input"] * PRICES[model][0] + row["output"] * PRICES[model][1]) / 1e6
+            for model, row in self.by_model.items()
+        )
 
 
 def parse_criteria(skill_text: str) -> list[dict]:
-    criteria = []
-    for match in CRITERION_RE.finditer(skill_text):
-        number = int(match.group(1))
-        title = re.sub(r"\s+", " ", match.group(2)).strip()
-        body = re.sub(r"\s+", " ", match.group(3)).strip()
-        # Drop before/after examples from the judge prompt to keep it focused.
-        body = re.split(r"\bBefore:\b", body, maxsplit=1)[0].strip()
-        criteria.append(
-            {
-                "id": number,
-                "title": title,
-                "text": f"{number}. **{title}** {body}".strip(),
-            }
-        )
-    if len(criteria) < 10:
-        raise RuntimeError(f"Expected many skill criteria, found {len(criteria)}")
-    return criteria
+    """Read one rule from each top-level bullet in the skill body."""
+    body = re.sub(r"\A---\n.*?\n---\n", "", skill_text, flags=re.DOTALL)
+    rules = [
+        re.sub(r"\s+", " ", match).strip()
+        for match in re.findall(r"^- (.+(?:\n  .+)*)", body, re.MULTILINE)
+    ]
+    if not rules:
+        raise RuntimeError("No rules found. Each rule must be a top-level '- ' bullet.")
+    return [
+        {
+            "id": number,
+            "title": re.split(r"(?<=[.!?])\s", rule, maxsplit=1)[0],
+            "text": rule,
+            "needs_history": "original words" in rule,
+        }
+        for number, rule in enumerate(rules, start=1)
+    ]
 
 
 def load_dataset(
@@ -137,467 +183,264 @@ def build_messages(item: dict) -> list[dict]:
     return messages
 
 
-def parse_json_object(raw: str) -> dict:
-    text = raw.strip()
-    if text.startswith("```"):
-        text = text.strip("`")
-        if text.startswith("json"):
-            text = text[4:].strip()
-    return json.loads(text)
+def call(client, usage: Usage, slots, model: str, effort: str, system: str,
+         messages: list[dict], schema=None):
+    """Make one API call. Raise unless the model finished normally."""
+    # No refusal fallback on purpose: a different model answering would corrupt
+    # the comparison, so a refusal is reported as an error instead.
+    kwargs = {
+        "model": model,
+        "max_tokens": MAX_TOKENS,
+        "system": system,
+        "messages": messages,
+        "output_config": {"effort": effort},
+    }
+    with slots:
+        if schema is None:
+            response = client.messages.create(**kwargs)
+        else:
+            response = client.messages.parse(**kwargs, output_format=schema)
+    usage.add(model, response.usage)
+    if response.stop_reason != "end_turn":
+        raise RuntimeError(f"{model} stopped with {response.stop_reason}")
+    if schema is not None:
+        if response.parsed_output is None:
+            raise RuntimeError(f"{model} returned no verdict")
+        return response.parsed_output
+    text = "".join(b.text for b in response.content if b.type == "text").strip()
+    if not text:
+        raise RuntimeError(f"{model} returned no text")
+    return text
 
 
-def complete(
-    client: OpenAI,
-    model: str,
-    system: str,
-    messages: list[dict],
-    max_tokens: int = 1200,
-    retries: int = 6,
-    reasoning_effort: str = "low",
-    api_slots: threading.Semaphore | None = None,
-) -> str:
-    payload = [{"role": "system", "content": system}, *messages]
-    delay = 2.0
-    last_exc: Exception | None = None
-    token_budget = max_tokens
-    for attempt in range(retries):
+def judge_criterion(ask, criterion: dict, item: dict, opponent: str,
+                    skill_text: str, other_text: str, user_messages: str) -> dict:
+    # Hide which text is which. The seed makes the order repeatable.
+    seed = f"{item['id']}:{opponent}:{criterion['id']}"
+    skill_is_a = random.Random(seed).random() < 0.5
+    text_a, text_b = (skill_text, other_text) if skill_is_a else (other_text, skill_text)
+    earlier = ""
+    if criterion["needs_history"] and user_messages:
+        earlier = f"<earlier_user_messages>\n{user_messages}\n</earlier_user_messages>\n\n"
+    prompt = (
+        f"{earlier}<task_prompt>\n{item['prompt']}\n</task_prompt>\n\n"
+        f"<text_a>\n{text_a}\n</text_a>\n\n<text_b>\n{text_b}\n</text_b>\n\n"
+        f"<writing_rule>\n{criterion['text']}\n</writing_rule>"
+    )
+    row = {"id": criterion["id"], "title": criterion["title"],
+           "a_is": "skill" if skill_is_a else opponent}
+    for attempt in range(2):
         try:
-            if api_slots is not None:
-                api_slots.acquire()
-            try:
-                response = client.chat.completions.create(
-                    model=model,
-                    messages=payload,
-                    max_completion_tokens=token_budget,
-                    reasoning_effort=reasoning_effort,
-                )
-            finally:
-                if api_slots is not None:
-                    api_slots.release()
-            choice = response.choices[0]
-            content = choice.message.content
-            if not content:
-                finish = choice.finish_reason
-                details = getattr(response.usage, "completion_tokens_details", None)
-                reasoning_tokens = getattr(details, "reasoning_tokens", None)
-                if finish == "length" and attempt < retries - 1:
-                    token_budget = min(token_budget * 2, 16000)
-                    print(
-                        f"retry {attempt + 1}/{retries} empty content "
-                        f"(finish=length, reasoning_tokens={reasoning_tokens}); "
-                        f"raising budget to {token_budget}",
-                        flush=True,
-                    )
-                    continue
-                raise RuntimeError(
-                    f"Empty completion from {model} "
-                    f"(finish={finish}, reasoning_tokens={reasoning_tokens})"
-                )
-            return content.strip()
-        except (RateLimitError, APITimeoutError, APIConnectionError, APIStatusError) as exc:
-            last_exc = exc
-            status = getattr(exc, "status_code", None)
-            message = str(exc)
-            hit_token_cap = "max_tokens" in message or "output limit" in message
-            retryable = (
-                isinstance(exc, (RateLimitError, APITimeoutError, APIConnectionError))
-                or (status is not None and status in {408, 409, 429, 500, 502, 503, 504})
-                or hit_token_cap
-            )
-            if not retryable or attempt == retries - 1:
-                raise
-            if hit_token_cap:
-                token_budget = min(max(token_budget * 2, 1200), 16000)
-                print(
-                    f"retry {attempt + 1}/{retries} after token-cap error; "
-                    f"raising budget to {token_budget}",
-                    flush=True,
-                )
-                continue
-            print(
-                f"retry {attempt + 1}/{retries} after {type(exc).__name__}: sleep {delay:.1f}s",
-                flush=True,
-            )
-            time.sleep(delay)
-            delay = min(delay * 2, 60.0)
-    assert last_exc is not None
-    raise last_exc
+            verdict = ask(prompt)
+            break
+        except (RuntimeError, ValidationError) as exc:
+            if attempt == 1:
+                return {**row, "winner": None, "skill_better": None,
+                        "error": str(exc), "reason": f"Judge error: {exc}"}
+    better = None if verdict.winner == "tie" else (verdict.winner == "a") == skill_is_a
+    return {**row, "winner": verdict.winner, "skill_better": better,
+            "reason": verdict.reason.strip()}
 
 
-def judge_one_criterion(
-    client: OpenAI,
-    model: str,
-    criterion: dict,
-    prompt: str,
-    text_a: str,
-    text_b: str,
-    api_slots: threading.Semaphore | None,
-) -> dict:
-    user = f"""Writing rule:
-{criterion["text"]}
-
-Task prompt:
-{prompt}
-
-Text A:
-{text_a}
-
-Text B:
-{text_b}
-"""
-    raw = complete(
-        client,
-        model,
-        JUDGE_SYSTEM_TEMPLATE,
-        [{"role": "user", "content": user}],
-        max_tokens=1200,
-        reasoning_effort="low",
-        api_slots=api_slots,
-    )
-    try:
-        result = parse_json_object(raw)
-    except json.JSONDecodeError:
-        return {
-            "winner": "tie",
-            "reason": f"Judge returned non-JSON: {raw[:200]}",
-        }
-    winner = result.get("winner")
-    if winner not in {"a", "b", "tie"}:
-        winner = "tie"
+def tally(rows: list[dict]) -> dict:
+    facts = next((r for r in rows if r["id"] == FACTS_CHECK["id"]), None)
+    rules = [r for r in rows if r["id"] != FACTS_CHECK["id"]]
+    wins = sum(r["skill_better"] is True for r in rules)
+    losses = sum(r["skill_better"] is False for r in rules)
+    errors = sum("error" in r for r in rows)
     return {
-        "winner": winner,
-        "reason": str(result.get("reason") or "").strip(),
+        "skill_better": None if wins == losses else wins > losses,
+        "skill_criteria_wins": wins,
+        "baseline_criteria_wins": losses,
+        "criteria_ties": len(rules) - wins - losses - sum("error" in r for r in rules),
+        "judge_errors": errors,
+        "facts": facts,
+        "criteria": rules,
     }
 
 
-def judge_pair(
-    client: OpenAI,
-    model: str,
-    criteria: list[dict],
-    prompt: str,
-    baseline: str,
-    with_skill: str,
-    api_slots: threading.Semaphore | None,
-    rng: random.Random,
-) -> dict:
-    def judge_criterion(criterion: dict) -> dict:
-        # Blind the labels so the judge cannot prefer a "skill" condition.
-        skill_is_a = rng.random() < 0.5
-        if skill_is_a:
-            text_a, text_b = with_skill, baseline
-            a_is = "skill"
-        else:
-            text_a, text_b = baseline, with_skill
-            a_is = "baseline"
-        raw = judge_one_criterion(
-            client, model, criterion, prompt, text_a, text_b, api_slots
-        )
-        winner = raw["winner"]
-        if winner == "tie":
-            skill_better = None
-        elif (winner == "a" and a_is == "skill") or (winner == "b" and a_is == "baseline"):
-            skill_better = True
-        else:
-            skill_better = False
-        return {
-            "id": criterion["id"],
-            "title": criterion["title"],
-            "a_is": a_is,
-            "winner": winner,
-            "skill_better": skill_better,
-            "reason": raw["reason"],
-        }
+def run_one_item(item: dict, ctx: dict) -> dict:
+    path = ctx["out"] / f"{item['id']}.json"
+    if path.exists():
+        saved = json.loads(path.read_text())
+        if saved.get("run_key") == ctx["run_key"] and saved.get("complete"):
+            print(f"reuse {item['id']}", flush=True)
+            return saved
 
-    criterion_results: list[dict] = []
-    with ThreadPoolExecutor(max_workers=max(1, len(criteria))) as pool:
-        futures = {pool.submit(judge_criterion, criterion): criterion for criterion in criteria}
-        for future in as_completed(futures):
-            criterion = futures[future]
-            try:
-                criterion_results.append(future.result())
-            except Exception as exc:  # noqa: BLE001
-                criterion_results.append(
-                    {
-                        "id": criterion["id"],
-                        "title": criterion["title"],
-                        "a_is": "unknown",
-                        "winner": "tie",
-                        "skill_better": None,
-                        "reason": f"Judge error: {exc}",
-                    }
-                )
-
-    criterion_results.sort(key=lambda row: row["id"])
-    skill_wins = sum(1 for row in criterion_results if row["skill_better"] is True)
-    baseline_wins = sum(1 for row in criterion_results if row["skill_better"] is False)
-    ties = sum(1 for row in criterion_results if row["skill_better"] is None)
-
-    if skill_wins > baseline_wins:
-        overall = True
-    elif baseline_wins > skill_wins:
-        overall = False
-    else:
-        overall = None
-
-    return {
-        "skill_better": overall,
-        "skill_criteria_wins": skill_wins,
-        "baseline_criteria_wins": baseline_wins,
-        "criteria_ties": ties,
-        "criteria": criterion_results,
-    }
-
-
-def run_one_item(
-    index: int,
-    total: int,
-    item: dict,
-    client: OpenAI,
-    model: str,
-    judge_model: str,
-    criteria: list[dict],
-    skill_system: str,
-    out_dir: Path,
-    sleep_s: float,
-    api_slots: threading.Semaphore | None,
-) -> dict:
-    item_id = item["id"]
-    prompt = item["prompt"]
-    category = item.get("category", "")
     messages = build_messages(item)
-    history_chars = sum(len(m["content"]) for m in messages[:-1]) if len(messages) > 1 else 0
-    print(
-        f"[{index}/{total}] start {item_id} ({category}) history_chars={history_chars}",
-        flush=True,
+    # The history stops before the task prompt, which the judge sees on its own.
+    user_messages = "\n\n".join(
+        m["content"] for m in load_history_messages(item) if m["role"] == "user"
     )
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        writing = {name: pool.submit(ctx["write"], system, messages)
+                   for name, system in ctx["systems"].items()}
+        texts = {name: future.result() for name, future in writing.items()}
 
-    if category == "fable_coding":
-        max_tokens = 2400
-    elif category == "long_history":
-        max_tokens = 1600
-    else:
-        max_tokens = 1200
-    baseline = complete(
-        client, model, BASELINE_SYSTEM, messages, max_tokens, api_slots=api_slots
-    )
-    time.sleep(sleep_s)
-    with_skill = complete(
-        client, model, skill_system, messages, max_tokens, api_slots=api_slots
-    )
-    time.sleep(sleep_s)
-    judgment = judge_pair(
-        client,
-        judge_model,
-        criteria,
-        prompt,
-        baseline,
-        with_skill,
-        api_slots,
-        random.Random(f"{item_id}:{prompt[:80]}"),
-    )
+    checks = [*ctx["criteria"], FACTS_CHECK]
+    with ThreadPoolExecutor(max_workers=2 * len(checks)) as pool:
+        judging = {
+            name: [pool.submit(judge_criterion, ctx["judge"], check, item, name,
+                               texts["skill"], texts[name], user_messages)
+                   for check in checks]
+            for name in ("baseline", "previous")
+        }
+        verdicts = {name: tally([f.result() for f in futures])
+                    for name, futures in judging.items()}
 
     row = {
-        "id": item_id,
-        "category": category,
-        "prompt": prompt,
+        "id": item["id"],
+        "category": item.get("category", ""),
+        "prompt": item["prompt"],
         "history_file": item.get("history_file"),
-        "history_chars": history_chars,
-        "baseline": baseline,
-        "with_skill": with_skill,
-        "judgment": judgment,
+        "model": ctx["model"],
+        "judge_model": ctx["judge_model"],
+        "run_key": ctx["run_key"],
+        "complete": not any(v["judge_errors"] for v in verdicts.values()),
+        "baseline": texts["baseline"],
+        "previous": texts["previous"],
+        "with_skill": texts["skill"],
+        "words": {name: len(text.split()) for name, text in texts.items()},
+        "judgment": verdicts["baseline"],
+        "judgment_vs_previous": verdicts["previous"],
     }
-    (out_dir / f"{item_id}.json").write_text(json.dumps(row, indent=2) + "\n")
-    print(
-        f"[{index}/{total}] done {item_id} "
-        f"skill_better={judgment.get('skill_better')} "
-        f"criteria={judgment.get('skill_criteria_wins')}-"
-        f"{judgment.get('baseline_criteria_wins')}-"
-        f"{judgment.get('criteria_ties')}",
-        flush=True,
-    )
+    path.write_text(json.dumps(row, indent=2) + "\n")
+    print(f"done {item['id']} " + " ".join(
+        f"vs_{name}={v['skill_criteria_wins']}-{v['baseline_criteria_wins']}-"
+        f"{v['criteria_ties']}" for name, v in verdicts.items()), flush=True)
     return row
 
 
-def summarize_criteria(results: list[dict], criteria: list[dict]) -> dict:
-    by_id: dict[int, dict] = {
-        c["id"]: {
-            "id": c["id"],
-            "title": c["title"],
-            "skill_wins": 0,
-            "baseline_wins": 0,
-            "ties": 0,
-        }
-        for c in criteria
-    }
-    for row in results:
-        for crit in row.get("judgment", {}).get("criteria") or []:
-            bucket = by_id.get(crit["id"])
-            if not bucket:
-                continue
-            if crit.get("skill_better") is True:
-                bucket["skill_wins"] += 1
-            elif crit.get("skill_better") is False:
-                bucket["baseline_wins"] += 1
-            else:
-                bucket["ties"] += 1
+def summarize(rows: list[dict], key: str) -> dict:
+    judged = [r[key] for r in rows if key in r]
+    by_rule: dict[int, dict] = {}
+    facts = {"skill_wins": 0, "other_wins": 0, "ties": 0}
+
+    def count(bucket: dict, verdict: dict) -> None:
+        if "error" in verdict:
+            return
+        name = {True: "skill_wins", False: "other_wins", None: "ties"}
+        bucket[name[verdict["skill_better"]]] += 1
+
+    for judgment in judged:
+        for verdict in judgment["criteria"]:
+            count(by_rule.setdefault(verdict["id"], {
+                "title": verdict["title"], "skill_wins": 0, "other_wins": 0, "ties": 0,
+            }), verdict)
+        count(facts, judgment["facts"])
     return {
-        str(cid): {
-            **bucket,
-            "skill_win_rate_among_decisive": (
-                bucket["skill_wins"] / (bucket["skill_wins"] + bucket["baseline_wins"])
-                if (bucket["skill_wins"] + bucket["baseline_wins"])
-                else None
-            ),
-        }
-        for cid, bucket in sorted(by_id.items())
+        "tasks_won": sum(j["skill_better"] is True for j in judged),
+        "tasks_lost": sum(j["skill_better"] is False for j in judged),
+        "tasks_tied": sum(j["skill_better"] is None for j in judged),
+        "judge_errors": sum(j["judge_errors"] for j in judged),
+        "facts": facts,
+        "by_rule": by_rule,
     }
+
+
+def print_report(summary: dict) -> None:
+    for name in ("baseline", "previous"):
+        s = summary[f"vs_{name}"]
+        print(f"\nCurrent skill vs {name}: won {s['tasks_won']}, lost {s['tasks_lost']}, "
+              f"tied {s['tasks_tied']} tasks; {s['judge_errors']} judge errors")
+        for rule_id, r in sorted(s["by_rule"].items()):
+            print(f"  {r['skill_wins']:>3} / {r['other_wins']:>3} / {r['ties']:>3}  "
+                  f"{rule_id}. {r['title'][:80]}")
+        f = s["facts"]
+        print(f"  {f['skill_wins']:>3} / {f['other_wins']:>3} / {f['ties']:>3}  "
+              f"{FACTS_CHECK['title']}")
+    print(f"\nMean words: {summary['mean_words']}")
+    cost = summary["cost_usd"]
+    print(f"Tokens: {summary['usage']}")
+    print("Cost of this run: " + ("unknown price" if cost is None else f"${cost:.2f}"))
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--limit", type=int, default=None, help="Run only the first N matching items")
-    parser.add_argument("--category", default=None, help="Only run this category")
-    parser.add_argument(
-        "--ids",
-        default=None,
-        help="Comma-separated item ids to run, e.g. 41,42",
-    )
-    parser.add_argument("--model", default=DEFAULT_MODEL, help="Rewriter model")
-    parser.add_argument(
-        "--judge-model",
-        default=DEFAULT_JUDGE_MODEL,
-        help="Judge model",
-    )
+    parser = argparse.ArgumentParser(description=__doc__,
+                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--limit", type=int, help="Run only the first N matching tasks")
+    parser.add_argument("--category", help="Only run this category")
+    parser.add_argument("--ids", help="Comma-separated task ids, e.g. 41,42")
+    parser.add_argument("--model", default=DEFAULT_MODEL, help="Writer model")
+    parser.add_argument("--judge-model", default=DEFAULT_JUDGE_MODEL)
+    parser.add_argument("--effort", default=DEFAULT_EFFORT, help="Effort for both models")
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT)
-    parser.add_argument("--sleep", type=float, default=0.0, help="Pause between rewrite calls inside an item")
-    parser.add_argument(
-        "--concurrency",
-        type=int,
-        default=DEFAULT_CONCURRENCY,
-        help="Max concurrent OpenAI API calls",
-    )
+    parser.add_argument("--concurrency", type=int, default=DEFAULT_CONCURRENCY,
+                        help="Max API calls at once")
     args = parser.parse_args()
 
     load_dotenv(ROOT / ".env")
-    api_key = os.environ.get("OPENAI_API_KEY")
-    if not api_key:
-        print("OPENAI_API_KEY is missing. Put it in .env at the repo root.", file=sys.stderr)
-        return 1
-
-    skill_text = SKILL.read_text()
-    criteria = parse_criteria(skill_text)
     ids = {part.strip() for part in args.ids.split(",")} if args.ids else None
     items = load_dataset(DATASET, args.limit, args.category, ids)
     if not items:
-        print(f"No items found in {DATASET}", file=sys.stderr)
+        print(f"No tasks found in {DATASET}", file=sys.stderr)
         return 1
 
-    client = OpenAI(api_key=api_key)
-    judge_model = args.judge_model
+    client = anthropic.Anthropic(max_retries=6)
+    skill_text = SKILL.read_text()
+    previous_text = PREVIOUS_SKILL.read_text()
+    criteria = parse_criteria(skill_text)
+    systems = {
+        "baseline": BASELINE_SYSTEM,
+        **{
+            name: "Follow the plain-writing skill below exactly when you write.\n\n"
+                  f"{text}\n\nReturn only the requested writing."
+            for name, text in (("previous", previous_text), ("skill", skill_text))
+        },
+    }
+    usage = Usage()
+    slots = threading.Semaphore(max(1, args.concurrency))
+    ctx = {
+        "out": args.out,
+        "criteria": criteria,
+        "systems": systems,
+        "model": args.model,
+        "judge_model": args.judge_model,
+        "run_key": hashlib.sha256(json.dumps(
+            [systems, JUDGE_SYSTEM, FACTS_CHECK, args.model, args.judge_model, args.effort]
+        ).encode()).hexdigest()[:16],
+        "write": lambda system, messages: call(
+            client, usage, slots, args.model, args.effort, system, messages),
+        "judge": lambda prompt: call(
+            client, usage, slots, args.judge_model, args.effort, JUDGE_SYSTEM,
+            [{"role": "user", "content": prompt}], Verdict),
+    }
     args.out.mkdir(parents=True, exist_ok=True)
+    print(f"Running {len(items)} tasks on {len(criteria)} rules, "
+          f"model={args.model} judge={args.judge_model} effort={args.effort}", flush=True)
 
-    skill_system = (
-        "Follow the plain-writing skill below exactly when you write.\n\n"
-        f"{skill_text}\n\n"
-        "Return only the requested writing."
-    )
-
-    results_by_id: dict[str, dict] = {}
-    concurrency = max(1, args.concurrency)
-    api_slots = threading.Semaphore(concurrency)
-    # Oversubscribe item workers; the semaphore caps actual API concurrency.
-    item_workers = min(len(items), max(concurrency, 1))
-    print(
-        f"Running {len(items)} items with api_concurrency={concurrency} "
-        f"item_workers={item_workers} criteria={len(criteria)} "
-        f"model={args.model} judge={judge_model}",
-        flush=True,
-    )
-
-    with ThreadPoolExecutor(max_workers=item_workers) as pool:
-        futures = {
-            pool.submit(
-                run_one_item,
-                index,
-                len(items),
-                item,
-                client,
-                args.model,
-                judge_model,
-                criteria,
-                skill_system,
-                args.out,
-                args.sleep,
-                api_slots,
-            ): item["id"]
-            for index, item in enumerate(items, start=1)
-        }
+    rows, failed = [], {}
+    with ThreadPoolExecutor(max_workers=max(1, args.concurrency)) as pool:
+        futures = {pool.submit(run_one_item, item, ctx): item["id"] for item in items}
         for future in as_completed(futures):
-            item_id = futures[future]
             try:
-                row = future.result()
-                results_by_id[item_id] = row
-            except Exception as exc:  # noqa: BLE001 - surface per-item failures
-                print(f"ERROR {item_id}: {exc}", flush=True)
-                results_by_id[item_id] = {
-                    "id": item_id,
-                    "error": str(exc),
-                    "judgment": {
-                        "skill_better": None,
-                        "skill_criteria_wins": 0,
-                        "baseline_criteria_wins": 0,
-                        "criteria_ties": 0,
-                        "criteria": [],
-                        "reason": str(exc),
-                    },
-                }
-                (args.out / f"{item_id}.json").write_text(
-                    json.dumps(results_by_id[item_id], indent=2) + "\n"
-                )
-
-    results = [results_by_id[item["id"]] for item in items if item["id"] in results_by_id]
-    wins = sum(1 for r in results if r.get("judgment", {}).get("skill_better") is True)
-    losses = sum(1 for r in results if r.get("judgment", {}).get("skill_better") is False)
-    ties = len(results) - wins - losses
-    errors = sum(1 for r in results if "error" in r)
-    criterion_skill_wins = sum(
-        r.get("judgment", {}).get("skill_criteria_wins", 0) for r in results
-    )
-    criterion_baseline_wins = sum(
-        r.get("judgment", {}).get("baseline_criteria_wins", 0) for r in results
-    )
-    criterion_ties = sum(r.get("judgment", {}).get("criteria_ties", 0) for r in results)
+                rows.append(future.result())
+            except (anthropic.AuthenticationError, anthropic.PermissionDeniedError):
+                pool.shutdown(wait=False, cancel_futures=True)
+                raise
+            except Exception as exc:  # noqa: BLE001 - report the task and go on
+                failed[futures[future]] = str(exc)
+                print(f"ERROR {futures[future]}: {exc}", flush=True)
 
     summary = {
         "model": args.model,
-        "judge_model": judge_model,
-        "concurrency": concurrency,
-        "n_criteria": len(criteria),
-        "n": len(results),
-        "skill_wins": wins,
-        "baseline_wins": losses,
-        "ties": ties,
-        "errors": errors,
-        "skill_win_rate_among_decisive": (
-            wins / (wins + losses) if (wins + losses) else None
-        ),
-        "criterion_skill_wins": criterion_skill_wins,
-        "criterion_baseline_wins": criterion_baseline_wins,
-        "criterion_ties": criterion_ties,
-        "criterion_skill_win_rate_among_decisive": (
-            criterion_skill_wins / (criterion_skill_wins + criterion_baseline_wins)
-            if (criterion_skill_wins + criterion_baseline_wins)
-            else None
-        ),
-        "by_criterion": summarize_criteria(results, criteria),
+        "judge_model": args.judge_model,
+        "effort": args.effort,
+        "n": len(rows),
+        "failed": failed,
+        "vs_baseline": summarize(rows, "judgment"),
+        "vs_previous": summarize(rows, "judgment_vs_previous"),
+        "mean_words": {
+            name: round(sum(r["words"][name] for r in rows) / len(rows))
+            for name in ("baseline", "previous", "skill")
+        } if rows else {},
+        "usage": usage.by_model,
+        "cost_usd": usage.cost(),
     }
     (args.out / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
-    (args.out / "results.jsonl").write_text(
-        "".join(json.dumps(r) + "\n" for r in results)
-    )
-
-    print(json.dumps(summary, indent=2))
-    return 1 if errors else 0
+    if rows:
+        print_report(summary)
+    return 1 if failed or not all(r["complete"] for r in rows) else 0
 
 
 if __name__ == "__main__":
