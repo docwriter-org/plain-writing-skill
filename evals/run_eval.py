@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Compare the plain-writing skill with no skill.
+"""Check what the plain-writing skill changes in a draft.
 
-Each task is written twice by the same model: with no skill (baseline) and with
-the skill. A judge then runs one check per bullet in SKILL.md on each text. A
-check lists every violation with an exact quote, and quotes that are not in the
-text are thrown out. Fewer is better.
+The writer drafts each task once, with no skill (before). The same model then
+rewrites the draft with the skill (after). A judge runs one check per bullet in
+SKILL.md on both texts. A check lists every violation with an exact quote, and
+quotes that are not in the text are thrown out. Fewer is better.
 
 Usage:
   cd evals
@@ -55,7 +55,7 @@ PRICES = {
     "claude-sonnet-5-6": (2.0, 10.0),
 }
 
-BASELINE_SYSTEM = (
+DRAFT_SYSTEM = (
     "You are a helpful writing assistant. Write a clear, complete response. "
     "Return only the requested writing."
 )
@@ -83,7 +83,12 @@ around it. Return one label for every number:
 - other: a conjunction ("says that"), a relative pronoun ("the tool that runs"),
   or any use inside a quotation from the source"""
 
-VERSIONS = ("baseline", "skill")
+REWRITE_PROMPT = (
+    "Rewrite your last message so it follows the plain-writing skill. "
+    "Return only the rewritten text."
+)
+
+VERSIONS = ("before", "after")
 
 
 class Violation(BaseModel):
@@ -298,6 +303,8 @@ def run_one_item(item: dict, ctx: dict) -> dict:
     saved_keys = saved.get("write_keys", {})
     texts = {name: saved["texts"][name] for name in VERSIONS
              if saved_keys.get(name) == ctx["write_keys"][name]}
+    if "before" not in texts:
+        texts.pop("after", None)  # A new draft needs a new rewrite.
     missing = [name for name in VERSIONS if name not in texts]
     if (not missing and saved.get("check_key") == ctx["check_key"]
             and saved.get("complete")):
@@ -306,10 +313,13 @@ def run_one_item(item: dict, ctx: dict) -> dict:
 
     if missing:
         messages = build_messages(item)
-        with ThreadPoolExecutor(max_workers=len(VERSIONS)) as pool:
-            writing = {name: pool.submit(ctx["write"], ctx["systems"][name], messages)
-                       for name in missing}
-            texts.update({name: future.result() for name, future in writing.items()})
+        if "before" in missing:
+            texts["before"] = ctx["write"](ctx["systems"]["before"], messages)
+        texts["after"] = ctx["write"](ctx["systems"]["after"], [
+            *messages,
+            {"role": "assistant", "content": texts["before"]},
+            {"role": "user", "content": REWRITE_PROMPT},
+        ])
     row = {
         "id": item["id"],
         "category": item.get("category", ""),
@@ -321,7 +331,14 @@ def run_one_item(item: dict, ctx: dict) -> dict:
         "texts": texts,
         "words": {name: len(text.split()) for name, text in texts.items()},
     }
+    # Keep the finished checks of a text that has not changed.
+    kept = {name: saved["checks"][name] for name in VERSIONS
+            if name not in missing and saved.get("check_key") == ctx["check_key"]
+            and name in saved.get("checks", {})
+            and not any("error" in result for result in saved["checks"][name])}
+
     # Save the texts first, so a failed check never costs a rewrite.
+    row.update(checks=kept, check_key=ctx["check_key"], complete=False)
     path.write_text(json.dumps(row, indent=2) + "\n")
 
     # The history stops before the task prompt, which the judge sees on its own.
@@ -332,11 +349,11 @@ def run_one_item(item: dict, ctx: dict) -> dict:
         running = {
             name: [pool.submit(run_check, ctx["judge"], check, item, texts[name],
                                user_messages) for check in ctx["checks"]]
-            for name in VERSIONS
+            for name in VERSIONS if name not in kept
         }
-        row["checks"] = {name: [f.result() for f in futures]
-                         for name, futures in running.items()}
-    row["check_key"] = ctx["check_key"]
+        row["checks"] = {name: kept[name] if name in kept
+                         else [f.result() for f in running[name]]
+                         for name in VERSIONS}
     row["complete"] = not any(
         "error" in result for results in row["checks"].values() for result in results
     )
@@ -419,9 +436,9 @@ def main() -> int:
     skill_text = SKILL.read_text()
     checks = load_checks(skill_text)
     systems = {
-        "baseline": BASELINE_SYSTEM,
-        "skill": "Follow the plain-writing skill below exactly when you write.\n\n"
-                 f"{skill_text}\n\nReturn only the requested writing.",
+        "before": DRAFT_SYSTEM,
+        "after": "Follow the plain-writing skill below exactly when you write.\n\n"
+                 f"{skill_text}",
     }
     usage = Usage()
     slots = threading.Semaphore(max(1, args.concurrency))
@@ -431,8 +448,10 @@ def main() -> int:
         "systems": systems,
         "model": args.model,
         "judge_model": args.judge_model,
-        "write_keys": {name: key_of(system, args.model, args.effort)
-                       for name, system in systems.items()},
+        "write_keys": {
+            "before": key_of(systems["before"], args.model, args.effort),
+            "after": key_of(systems["after"], REWRITE_PROMPT, args.model, args.effort),
+        },
         "check_key": key_of(JUDGE_SYSTEM, LABEL_SYSTEM, checks, args.judge_model, args.effort),
         "write": lambda system, messages: call(
             client, usage, slots, args.model, args.effort, system, messages),

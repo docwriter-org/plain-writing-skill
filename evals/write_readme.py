@@ -9,13 +9,13 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 DATASET = ROOT / "dataset.jsonl"
 CHECKS = ROOT / "checks.json"
-VERSIONS = ("baseline", "skill")
+VERSIONS = ("before", "after")
 README = ROOT / "README.md"
 OUTPUTS = ROOT / "outputs"
 RESULT_DIRS = (OUTPUTS / "all",)
 EXCERPT_CHARS = 900
 # GitHub sizes HTML tables to the longest line. Long paragraphs in the
-# baseline column then stretch the page. Wrap cells so each column stays
+# before column then stretch the page. Wrap cells so each column stays
 # about one third of the README width.
 CELL_WRAP = 40
 SAMPLES = (
@@ -99,7 +99,7 @@ def results_table(rows: list[dict]) -> str:
             found = [len(row["checks"][version][index]["violations"]) for row in rows]
             cells.append(f"{sum(found)} ({found.count(0)})")
         table.append(cells)
-    return html_table(["Check", "No skill", "Skill"], table)
+    return html_table(["Check", "Before", "After"], table)
 
 
 def html_escape(text: str) -> str:
@@ -176,8 +176,8 @@ def examples_group_table(
         "<thead>",
         "<tr>",
         f'<th width="33%">{html_escape(first_header)}</th>',
-        '<th width="33%">Baseline (no skill)</th>',
-        '<th width="33%">Skill-based</th>',
+        '<th width="33%">Before (no skill)</th>',
+        '<th width="33%">After (rewritten with the skill)</th>',
         "</tr>",
         "</thead>",
         "<tbody>",
@@ -195,14 +195,14 @@ def examples_group_table(
                 '<td colspan="3">',
                 f"<strong>{html_escape(label)}</strong>, task {item_id}, ",
                 f"<code>{html_escape(title)}</code>. ",
-                f"Violations: {violations(row, 'baseline')} with no skill, "
-                f"{violations(row, 'skill')} with the skill.",
+                f"Violations: {violations(row, 'before')} before, "
+                f"{violations(row, 'after')} after.",
                 "</td>",
                 "</tr>",
                 "<tr>",
                 table_cell(source),
-                table_cell(row["texts"]["baseline"]),
-                table_cell(row["texts"]["skill"]),
+                table_cell(row["texts"]["before"]),
+                table_cell(row["texts"]["after"]),
                 "</tr>",
             ]
         )
@@ -257,9 +257,8 @@ def main() -> None:
     parts = [
         "# Plain-writing evals",
         "",
-        "These evals ask whether giving `SKILL.md` to a writer produces text that",
-        "follows the plain-writing rules better than a writer that does not see",
-        "the skill.",
+        "These evals ask what `SKILL.md` changes when a writer uses it to rewrite",
+        "a draft.",
         "",
         "## Eval procedure",
         "",
@@ -280,17 +279,17 @@ def main() -> None:
         "the prompt as the last user turn. Fable traces are rebuilt with",
         "`uv run python build_fable_histories.py`.",
         "",
-        "### Baseline",
+        "### Before",
         "",
-        "The same user messages are sent to the writer with a short system prompt:",
+        "The writer drafts each task once, with a short system prompt:",
         "write a clear, complete response, and return only the requested writing.",
         "The writer does not see `SKILL.md`.",
         "",
-        "### Skill condition",
+        "### After",
         "",
-        "The same user messages are sent again, to the same model, with `SKILL.md`",
-        "in the system prompt. The writer is told to follow those rules. It does",
-        "not see the baseline output.",
+        "The same model gets the same conversation, its draft, and `SKILL.md` in the",
+        "system prompt. It is asked to rewrite the draft so it follows the skill.",
+        "Both texts start from the same draft, so a difference comes from the rewrite.",
         "",
         "### How it is judged",
         "",
