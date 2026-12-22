@@ -6,6 +6,12 @@
     "not_a_violation": "A detail that is left out but that the reader can do without. Length or style."
   },
   {
+    "name": "most important point",
+    "rule": "Focus on what I think is the most important point, which is often the most counterintuitive one. Say it plainly, and cut whatever the reader doesn't need to understand it.",
+    "violation": "The text never says its most important point plainly, so the reader has to work it out from the facts. Quote the sentence that comes closest to it. The most important point is buried under details the reader does not need to understand it. Quote the details.",
+    "not_a_violation": "A fact the task explicitly asks the text to include. Context the reader needs to understand the point. A short text that only states facts because the task asks only for facts."
+  },
+  {
     "name": "subject choice and place",
     "rule": "Write each paragraph as a story about one person or thing: the people who have the problem or, in technical writing, the system or idea the paragraph explains. Make that person or thing the *main* subject of every sentence until the paragraph moves on to something else. Prefer the subjects I used in my earlier messages or in a draft I said I wrote, and only change the subject in text I clearly didn't write. Put the subject and verb in the beginning of the sentence. Only a transition word or phrase can come before them.",
     "violation": "A sentence that puts a clause (e.g., 'If the job fails,' or 'As the work nears completion,') or a phrase of more than four words before its main subject. A sentence that separates its main subject from its verb with a long clause. A sentence whose main subject is a side character or an abstract noun when the paragraph is about someone or something else. A sentence that switches to a new subject, or to a new name for the same subject, while the paragraph is still about the old one.",
