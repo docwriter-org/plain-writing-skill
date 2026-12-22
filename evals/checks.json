@@ -7,9 +7,15 @@
   },
   {
     "name": "subject and verb first",
-    "rule": "The main subject and verb of every sentence should be in the beginning of the sentence. Use tenses consistent with your model of the person who asked the question.",
-    "violation": "A sentence that puts a clause (e.g., 'If the job fails,' or 'As the work nears completion,') or a phrase of more than four words before its main subject. A sentence that separates its main subject from its verb with a long clause. A tense that does not fit the reader's point in time.",
+    "rule": "The *main* subject and verb of every sentence should be in the beginning of the sentence.",
+    "violation": "A sentence that puts a clause (e.g., 'If the job fails,' or 'As the work nears completion,') or a phrase of more than four words before its main subject. A sentence that separates its main subject from its verb with a long clause.",
     "not_a_violation": "Headings, labels, and list items that are not full sentences. Commands, where the verb comes first. A short opening of up to four words, e.g., 'By late April,'."
+  },
+  {
+    "name": "consistent tenses",
+    "rule": "Use tenses consistent with your model of the person who asked the question.",
+    "violation": "A tense that does not fit the reader's point in time, e.g., the present tense for something the reader knows is over. A change of tense between sentences about the same time.",
+    "not_a_violation": "A change of tense because the time changed. The present tense for facts that are always true. Words inside a quotation from the source."
   },
   {
     "name": "no demonstratives",

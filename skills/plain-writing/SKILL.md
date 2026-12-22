@@ -9,7 +9,8 @@ description: >-
 # Plain writing
 
 - Have a model of the user / person who asked the question. Start with what they want to know or do, and build on what they already know. Present enough information to understand from scratch: give all the context needed, based on what the reader knows in your model of the reader.
-- The main subject and verb of every sentence should be in the beginning of the sentence. Use tenses consistent with your model of the person who asked the question.
+- The *main* subject and verb of every sentence should be in the beginning of the sentence.
+- Use tenses consistent with your model of the person who asked the question.
 - Don't use demonstrative pronouns (this, these, that, those).
 - Each sentence should lead into the next sentence. Connect sentences by putting ideas in an order that makes sense, and mix short and long sentences. Don't make every sentence a compound sentence.
 - Every word or phrase you say should be in the dictionary or a common technical term (Simplified Technical English). Define new or ambiguous terms inline when you first introduce them.
@@ -22,4 +23,4 @@ description: >-
 
 ## After writing
 
-Do a pass on the rules after writing, to rephrase and re-present the text for the human reading it. In this pass, think about what the points are, write around them, and whittle out the rest.
+Do a pass on the rules after writing, to rephrase and re-present the text for the human reading it. In this pass, think about what the points are and whittle out everything else.
