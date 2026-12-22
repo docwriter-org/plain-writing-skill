@@ -29,6 +29,7 @@ import sys
 import threading
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
+from typing import Literal
 
 import anthropic
 from dotenv import load_dotenv
@@ -72,6 +73,17 @@ breaks the rule. List each violation once. Report only clear violations: when yo
 are unsure, leave it out. An empty list is a good answer for a text that follows
 the rule."""
 
+# Judges skip some demonstratives when asked to find them, so code finds every
+# candidate word and the judge only labels each one.
+DEMONSTRATIVE = re.compile(r"\b(this|these|that|those)\b", re.IGNORECASE)
+LABEL_SYSTEM = """You label how a word is used in a text. Each numbered item shows one
+use of "this", "these", "that", or "those" in [[double brackets]] with the words
+around it. Return one label for every number:
+- demonstrative: it points at something, alone ("This prevents") or before a noun
+  ("these rules")
+- other: a conjunction ("says that"), a relative pronoun ("the tool that runs"),
+  or any use inside a quotation from the source"""
+
 VERSIONS = ("baseline", "previous", "skill")
 
 
@@ -82,6 +94,15 @@ class Violation(BaseModel):
 
 class Violations(BaseModel):
     violations: list[Violation]
+
+
+class Label(BaseModel):
+    number: int
+    label: Literal["demonstrative", "other"]
+
+
+class Labels(BaseModel):
+    labels: list[Label]
 
 
 class Usage:
@@ -220,6 +241,29 @@ def quote_found(quote: str, text: str) -> bool:
     return bool(parts) and all(part in normalize(text) for part in parts)
 
 
+def label_demonstratives(ask, item: dict, text: str) -> list[dict]:
+    matches = list(DEMONSTRATIVE.finditer(text))
+    if not matches:
+        return []
+    uses = "\n".join(
+        f"{n}. {text[max(0, m.start() - 80):m.start()]}[[{m.group()}]]"
+        f"{text[m.end():m.end() + 60]}".replace("\n", " ")
+        for n, m in enumerate(matches, start=1)
+    )
+    prompt = (f"<task_prompt>\n{item['prompt']}\n</task_prompt>\n\n"
+              f"<text>\n{text}\n</text>\n\n<uses>\n{uses}\n</uses>")
+    labels = ask(prompt, LABEL_SYSTEM, Labels).labels
+    if sorted(label.number for label in labels) != list(range(1, len(matches) + 1)):
+        raise RuntimeError("judge did not label every use exactly once")
+    found = []
+    for label in sorted(labels, key=lambda label: label.number):
+        if label.label == "demonstrative":
+            start = matches[label.number - 1].start()
+            found.append({"quote": " ".join(text[start:].split()[:4]),
+                          "reason": "Used as a demonstrative."})
+    return found
+
+
 def run_check(ask, check: dict, item: dict, text: str, user_messages: str) -> dict:
     earlier = ""
     if "original words" in check["rule"] and user_messages:
@@ -232,7 +276,11 @@ def run_check(ask, check: dict, item: dict, text: str, user_messages: str) -> di
     )
     for attempt in range(2):
         try:
-            found = [v.model_dump() for v in ask(prompt).violations]
+            if "demonstrative" in check["rule"]:
+                found = label_demonstratives(ask, item, text)
+            else:
+                found = [v.model_dump()
+                         for v in ask(prompt, JUDGE_SYSTEM, Violations).violations]
             break
         except (RuntimeError, ValidationError) as exc:
             if attempt == 1:
@@ -390,12 +438,12 @@ def main() -> int:
         "judge_model": args.judge_model,
         "write_keys": {name: key_of(system, args.model, args.effort)
                        for name, system in systems.items()},
-        "check_key": key_of(JUDGE_SYSTEM, checks, args.judge_model, args.effort),
+        "check_key": key_of(JUDGE_SYSTEM, LABEL_SYSTEM, checks, args.judge_model, args.effort),
         "write": lambda system, messages: call(
             client, usage, slots, args.model, args.effort, system, messages),
-        "judge": lambda prompt: call(
-            client, usage, slots, args.judge_model, args.effort, JUDGE_SYSTEM,
-            [{"role": "user", "content": prompt}], Violations),
+        "judge": lambda prompt, system, schema: call(
+            client, usage, slots, args.judge_model, args.effort, system,
+            [{"role": "user", "content": prompt}], schema),
     }
     args.out.mkdir(parents=True, exist_ok=True)
     print(f"Running {len(items)} tasks with {len(checks)} checks per text, "

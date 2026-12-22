@@ -16,7 +16,7 @@ description: >-
 - Use consistent terminology (don't use 2 different words for the same concept).
 - Be as concise as possible. For every sentence / phrase you write, double check that you really need it and that it adds new information, else delete it.
 - Use my original words as much as possible, including text I sent in previous messages.
-- Don't use the rule of three. Don't say three things unless there are exactly three, and it's clear in the writing that there are three.
+- No rule of three ("X, Y, and Z" or "X, Y, or Z"). Only use three items if there are exactly three.
 - Don't use negative contrast ("not X, it's Y" or "Y, not X").
 - Don't open with a count ("Three things to know...").
 

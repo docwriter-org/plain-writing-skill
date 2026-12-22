@@ -49,9 +49,9 @@
   },
   {
     "name": "no rule of three",
-    "rule": "Don't use the rule of three. Don't say three things unless there are exactly three, and it's clear in the writing that there are three.",
-    "violation": "Three parallel items in a sentence, three bullets, or three parallel sentences in a row, where three was the writer's choice: the items are examples, overlap, or could be grouped or cut to another number. Also three items that really are the full set, where the reader cannot tell from the text that the set is complete. Quote the three items, or the first item of a bullet list.",
-    "not_a_violation": "Exactly three real things, e.g., the three fields an API accepts, where the text makes clear that they are the full set. Lists of two, or of four or more. Table rows. Words inside a quotation from the source."
+    "rule": "No rule of three (\"X, Y, and Z\" or \"X, Y, or Z\"). Only use three items if there are exactly three.",
+    "violation": "'X, Y, and Z' or 'X, Y, or Z' in a sentence, three bullets, or three parallel sentences in a row, where three was the writer's choice: the items are examples, overlap, or could be grouped or cut to another number. Quote the three items, or the first item of a bullet list.",
+    "not_a_violation": "Exactly three real things, e.g., the three fields an API accepts or the three files that changed. Lists of two, or of four or more. Table rows. Words inside a quotation from the source."
   },
   {
     "name": "no negative contrast",

@@ -302,6 +302,7 @@ def main() -> None:
         "counts as a violation of each bullet. The judge lists every violation with an",
         "exact quote, and a quote that is not in the text is thrown out. For the bullet",
         "about the user's original words, the judge also sees the earlier user messages.",
+        "For demonstratives, code finds every candidate word and the judge labels each.",
         "",
         "The default writer is `claude-opus-5-6` and the default judge is",
         "`claude-sonnet-5-6`, so a model does not judge its output. Override them with",
