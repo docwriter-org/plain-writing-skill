@@ -315,7 +315,7 @@ def main() -> None:
         "```",
         "cd evals",
         "uv sync",
-        "uv run python run_eval.py --ids 05,12,32,50,59 --out outputs/pilot",
+        "uv run python run_eval.py --ids 37,50,59,68,69 --out outputs/pilot",
         "uv run python run_eval.py --out outputs/all",
         "uv run python write_readme.py",
         "```",
