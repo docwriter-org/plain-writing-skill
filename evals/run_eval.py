@@ -300,6 +300,13 @@ def run_check(ask, check: dict, item: dict, text: str, user_messages: str) -> di
 def run_one_item(item: dict, ctx: dict) -> dict:
     path = ctx["out"] / f"{item['id']}.json"
     saved = json.loads(path.read_text()) if path.exists() else {}
+    messages = build_messages(item)
+    input_key = key_of(messages)
+    # Old rows store the prompt, but only the file name for a history.
+    same_prompt_only = ("input_key" not in saved and not saved.get("history_file")
+                        and not item.get("history_file") and saved.get("prompt") == item["prompt"])
+    if saved.get("input_key") != input_key and not same_prompt_only:
+        saved = {}
     saved_keys = saved.get("write_keys", {})
     texts = {name: saved["texts"][name] for name in VERSIONS
              if saved_keys.get(name) == ctx["write_keys"][name]}
@@ -312,7 +319,6 @@ def run_one_item(item: dict, ctx: dict) -> dict:
         return saved
 
     if missing:
-        messages = build_messages(item)
         if "before" in missing:
             texts["before"] = ctx["write"](ctx["systems"]["before"], messages)
         texts["after"] = ctx["write"](ctx["systems"]["after"], [
@@ -327,6 +333,7 @@ def run_one_item(item: dict, ctx: dict) -> dict:
         "history_file": item.get("history_file"),
         "model": ctx["model"],
         "judge_model": ctx["judge_model"],
+        "input_key": input_key,
         "write_keys": ctx["write_keys"],
         "texts": texts,
         "words": {name: len(text.split()) for name, text in texts.items()},
